@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Stock\SkuController;
+use App\Http\Controllers\Api\V1\Stock\SkuMediaController;
 use App\Http\Controllers\Api\V1\Stock\StockDocumentController;
 use App\Http\Controllers\Api\V1\Stock\StockOverviewController;
 use App\Http\Controllers\Api\V1\Stock\VendorController;
@@ -33,6 +34,15 @@ Route::controller(SkuController::class)->prefix('skus')->group(function () use (
     Route::put('{sku}', 'update')->middleware('permission:skus.update');
     Route::patch('{sku}/status', 'updateStatus')->middleware('permission:skus.update|skus.deactivate');
     Route::delete('{sku}', 'destroy')->middleware('permission:skus.delete');
+});
+
+Route::controller(SkuMediaController::class)->whereNumber(['sku', 'drawing'])->group(function () {
+    Route::post('skus/{sku}/image', 'uploadImage')->middleware('permission:skus.update');
+    Route::delete('skus/{sku}/image', 'removeImage')->middleware('permission:skus.update');
+    Route::post('skus/{sku}/drawings', 'storeDrawing')->middleware('permission:skus.update');
+    Route::post('sku-drawings/{drawing}', 'updateDrawing')->middleware('permission:skus.update');
+    Route::get('sku-drawings/{drawing}/download', 'downloadDrawing')->middleware('permission:skus.view');
+    Route::delete('sku-drawings/{drawing}', 'destroyDrawing')->middleware('permission:skus.update');
 });
 
 Route::controller(VendorController::class)->prefix('vendors')->group(function () {

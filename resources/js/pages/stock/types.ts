@@ -20,6 +20,21 @@ export interface Sku {
     is_active: boolean;
     vendors_count?: number | null;
     mapped?: boolean | null;
+    sales_company_id?: number | null;
+    sales_company?: { id: number; name: string; prefix: string } | null;
+    image_url?: string | null;
+}
+
+export interface SkuDrawing {
+    id: number;
+    revision: string;
+    file_name: string;
+    mime_type: string | null;
+    size: number | null;
+    uploaded_by: string | null;
+    uploaded_at: string | null;
+    updated_by: string | null;
+    updated_at: string | null;
 }
 
 export interface Vendor {

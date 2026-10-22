@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Eye, Package, Pencil, Plus, Power, Upload } from 'lucide-react';
+import type { SalesCompanyRef } from '@/pages/sales/types';
+import { SkuMedia } from './SkuMedia';
 import { useAuth } from '@/auth/AuthContext';
 import { useApi, useDebouncedValue } from '@/hooks/useApi';
 import { Card } from '@/components/ui/Card';
@@ -8,13 +10,13 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { Pagination, SortableTh, Table, Td, Th } from '@/components/ui/Table';
 import { LoadingBlock } from '@/components/ui/Spinner';
-import { TextInput } from '@/components/ui/Form';
+import { SelectInput, TextInput } from '@/components/ui/Form';
 import { useToast } from '@/components/ui/Toast';
 import { api, errorMessage, fieldErrors } from '@/lib/api';
 import type { PaginationMeta } from '@/types';
 import { SearchInput, filterInputClass, useListParams } from '@/pages/structure/components/ListControls';
 import { DeleteButton, ExportButton, HeaderActions, ImportDialog, StockFilters, formatQty } from './components';
-import type { Mapping, Sku } from './types';
+import type { Mapping, Sku, SkuDrawing } from './types';
 
 interface SkuList {
     data: Sku[];
@@ -28,8 +30,9 @@ export default function SkuMasterPage() {
     const list = useListParams({ sort: 'sku' });
     const [search, setSearch] = useState(list.get('search'));
     const debounced = useDebouncedValue(search);
-    const params = { search: debounced, category: list.get('category'), material: list.get('material'), status: list.get('status'), sort: list.sort, direction: list.direction };
+    const params = { search: debounced, sales_company_id: list.get('sales_company_id'), category: list.get('category'), material: list.get('material'), status: list.get('status'), sort: list.sort, direction: list.direction };
     const { data, loading, error, reload } = useApi<SkuList>('/skus', { ...params, page: list.page, per_page: 25 });
+    const companies = useApi<{ data: SalesCompanyRef[] }>('/sales-companies/options');
     const [editing, setEditing] = useState<Sku | 'new' | null>(null);
     const [viewing, setViewing] = useState<Sku | null>(null);
     const [statusTarget, setStatusTarget] = useState<Sku | null>(null);
@@ -64,6 +67,12 @@ export default function SkuMasterPage() {
             <Card>
                 <StockFilters>
                     <SearchInput value={search} onChange={(v) => { setSearch(v); list.update({ search: v }); }} placeholder="Search SKU or product name" />
+                    {(companies.data?.data.length ?? 0) > 0 && (
+                        <select aria-label="Filter by selling company" value={list.get('sales_company_id')} onChange={(e) => list.update({ sales_company_id: e.target.value })} className={filterInputClass}>
+                            <option value="">All selling companies</option>
+                            {companies.data?.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                    )}
                     <select aria-label="Filter by category" value={list.get('category')} onChange={(e) => list.update({ category: e.target.value })} className={filterInputClass}>
                         <option value="">All categories</option>
                         {data?.filters.categories.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -88,6 +97,7 @@ export default function SkuMasterPage() {
                                 <tr>
                                     <SortableTh label="SKU" field="sku" sort={list.sort} direction={list.direction} onSort={list.onSort} />
                                     <SortableTh label="Product Name" field="product_name" sort={list.sort} direction={list.direction} onSort={list.onSort} />
+                                    <Th className="hidden xl:table-cell">Company</Th>
                                     <SortableTh label="Category" field="category" sort={list.sort} direction={list.direction} onSort={list.onSort} className="hidden md:table-cell" />
                                     <SortableTh label="Material" field="material" sort={list.sort} direction={list.direction} onSort={list.onSort} className="hidden sm:table-cell" />
                                     <SortableTh label="Size" field="size" sort={list.sort} direction={list.direction} onSort={list.onSort} className="hidden lg:table-cell" />
@@ -100,7 +110,13 @@ export default function SkuMasterPage() {
                                 {data.data.map((s) => (
                                     <tr key={s.id} className="hover:bg-slate-50">
                                         <Td className="whitespace-nowrap font-mono text-xs font-semibold text-slate-900">{s.sku}</Td>
-                                        <Td className="min-w-[14rem]">{s.product_name}</Td>
+                                        <Td className="min-w-[14rem]">
+                                            <span className="flex items-center gap-2">
+                                                {s.image_url && <img src={s.image_url} alt="" className="h-8 w-8 shrink-0 rounded border border-slate-200 object-cover" />}
+                                                {s.product_name}
+                                            </span>
+                                        </Td>
+                                        <Td className="hidden xl:table-cell">{s.sales_company ? <span title={s.sales_company.name}>{s.sales_company.prefix}</span> : '—'}</Td>
                                         <Td className="hidden md:table-cell">{s.category ?? '—'}</Td>
                                         <Td className="hidden sm:table-cell">{s.material ?? '—'}</Td>
                                         <Td className="hidden lg:table-cell">{s.size ?? '—'}</Td>
@@ -127,9 +143,9 @@ export default function SkuMasterPage() {
                 ) : null}
             </Card>
 
-            {editing && <SkuForm sku={editing === 'new' ? null : editing} categories={data?.filters.categories ?? []} materials={data?.filters.materials ?? []}
+            {editing && <SkuForm sku={editing === 'new' ? null : editing} companies={companies.data?.data ?? []} categories={data?.filters.categories ?? []} materials={data?.filters.materials ?? []}
                 onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
-            {viewing && <SkuDetails sku={viewing} onClose={() => setViewing(null)} />}
+            {viewing && <SkuDetails sku={viewing} onClose={() => setViewing(null)} onChanged={reload} />}
             {importing && <ImportDialog title="Import SKUs" endpoint="/skus/import" templateUrl="/skus/template"
                 columns="SKU*, Product Name*, Category, Material, Size, Unit, Reorder Level" onClose={() => setImporting(false)} onImported={reload} />}
             {statusTarget && (
@@ -143,12 +159,17 @@ export default function SkuMasterPage() {
     );
 }
 
-function SkuForm({ sku, categories, materials, onClose, onSaved }: { sku: Sku | null; categories: string[]; materials: string[]; onClose: () => void; onSaved: () => void }) {
+const UNITS = ['Nos', 'Pcs', 'Sq Ft', 'Mtr', 'Kg', 'Ltr', 'Set', 'Roll'];
+const MATERIALS = ['SS 304', 'SS 316', 'MS', 'Hot Dipped Galvanized', 'Polyurethane', 'TPE', 'Concrete', 'Aluminium', 'Other'];
+
+function SkuForm({ sku, companies, categories, materials, onClose, onSaved }: { sku: Sku | null; companies: SalesCompanyRef[]; categories: string[]; materials: string[]; onClose: () => void; onSaved: () => void }) {
     const toast = useToast();
     const [form, setForm] = useState({
         sku: sku?.sku ?? '', product_name: sku?.product_name ?? '', category: sku?.category ?? '', material: sku?.material ?? '',
         size: sku?.size ?? '', unit: sku?.unit ?? '', reorder_level: sku?.reorder_level ?? '',
+        sales_company_id: sku?.sales_company_id ? String(sku.sales_company_id) : '',
     });
+    const companyOptions = sku?.sales_company && !companies.some((c) => c.id === sku.sales_company?.id) ? [...companies, sku.sales_company] : companies;
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
     const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
@@ -163,7 +184,7 @@ function SkuForm({ sku, categories, materials, onClose, onSaved }: { sku: Sku | 
         if (Object.keys(client).length) return;
         setSaving(true);
         try {
-            const payload = { ...form, reorder_level: form.reorder_level || null };
+            const payload = { ...form, reorder_level: form.reorder_level || null, sales_company_id: form.sales_company_id || null };
             const { data } = sku ? await api.put<{ message: string }>(`/skus/${sku.id}`, payload) : await api.post<{ message: string }>('/skus', payload);
             toast.success(data.message);
             onSaved();
@@ -185,27 +206,36 @@ function SkuForm({ sku, categories, materials, onClose, onSaved }: { sku: Sku | 
                 <div className="sm:col-span-2">
                     <TextInput label="Product name" required value={form.product_name} onChange={(e) => set('product_name', e.target.value)} error={errors.product_name} maxLength={255} />
                 </div>
+                {companyOptions.length > 0 && (
+                    <SelectInput label="Selling company" value={form.sales_company_id} onChange={(e) => set('sales_company_id', e.target.value)} error={errors.sales_company_id}
+                        hint="Optional. The company that sells this product.">
+                        <option value="">Not set</option>
+                        {companyOptions.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.prefix})</option>)}
+                    </SelectInput>
+                )}
                 <TextInput label="Material" value={form.material} onChange={(e) => set('material', e.target.value)} error={errors.material} list="sku-materials" placeholder="e.g. 304 or 316" />
                 <TextInput label="Size" value={form.size} onChange={(e) => set('size', e.target.value)} error={errors.size} placeholder="e.g. 35MM" />
-                <TextInput label="Unit" value={form.unit} onChange={(e) => set('unit', e.target.value)} error={errors.unit} placeholder="e.g. PCS or KG" hint="Optional, shown next to quantities." />
+                <TextInput label="Unit" value={form.unit} onChange={(e) => set('unit', e.target.value)} error={errors.unit} list="sku-units" placeholder="e.g. Nos or Kg" hint="Optional, shown next to quantities." />
                 <TextInput label="Reorder level" inputMode="decimal" value={form.reorder_level} onChange={(e) => set('reorder_level', e.target.value)} error={errors.reorder_level}
                     hint="Stock at or below this shows LOW STOCK. Leave empty if not used." />
                 <datalist id="sku-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
-                <datalist id="sku-materials">{materials.map((m) => <option key={m} value={m} />)}</datalist>
+                <datalist id="sku-materials">{[...new Set([...MATERIALS, ...materials])].map((m) => <option key={m} value={m} />)}</datalist>
+                <datalist id="sku-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
             </form>
         </Modal>
     );
 }
 
-function SkuDetails({ sku, onClose }: { sku: Sku; onClose: () => void }) {
-    const { data, loading } = useApi<{ data: Sku & { vendors: Pick<Mapping, 'id' | 'is_active' | 'vendor'>[] } }>(`/skus/${sku.id}`);
+function SkuDetails({ sku, onClose, onChanged }: { sku: Sku; onClose: () => void; onChanged: () => void }) {
+    const { data, loading, reload } = useApi<{ data: Sku & { vendors: Pick<Mapping, 'id' | 'is_active' | 'vendor'>[]; drawings: SkuDrawing[] } }>(`/skus/${sku.id}`);
     const d = data?.data;
     return (
         <Modal open size="lg" title={sku.sku} onClose={onClose} footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
-            {loading || !d ? <LoadingBlock /> : (
+            {loading && !d ? <LoadingBlock /> : !d ? null : (
                 <div className="space-y-4">
                     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                         <div className="col-span-2 sm:col-span-3"><dt className="text-xs text-slate-500">Product name</dt><dd className="font-medium text-slate-900">{d.product_name}</dd></div>
+                        <div className="col-span-2 sm:col-span-3"><dt className="text-xs text-slate-500">Selling company</dt><dd>{d.sales_company ? `${d.sales_company.name} (${d.sales_company.prefix})` : '—'}</dd></div>
                         <div><dt className="text-xs text-slate-500">Category</dt><dd>{d.category ?? '—'}</dd></div>
                         <div><dt className="text-xs text-slate-500">Material</dt><dd>{d.material ?? '—'}</dd></div>
                         <div><dt className="text-xs text-slate-500">Size</dt><dd>{d.size ?? '—'}</dd></div>
@@ -213,6 +243,7 @@ function SkuDetails({ sku, onClose }: { sku: Sku; onClose: () => void }) {
                         <div><dt className="text-xs text-slate-500">Reorder level</dt><dd>{d.reorder_level ? formatQty(d.reorder_level) : 'Not set'}</dd></div>
                         <div><dt className="text-xs text-slate-500">Status</dt><dd><StatusBadge active={d.is_active} /></dd></div>
                     </dl>
+                    <SkuMedia sku={d} drawings={d.drawings} onChanged={() => { reload(); onChanged(); }} />
                     <div>
                         <p className="mb-2 text-sm font-medium text-slate-700">Supplied by</p>
                         {d.vendors.length === 0 ? <p className="text-slate-500">No vendor is mapped to this SKU yet (Vendor Master → Vendor-SKU Mapping).</p> : (

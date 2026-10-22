@@ -32,6 +32,20 @@ return [
 
     'connections' => [
 
+        // Read-only source for `php artisan erp:import-orderflow` (old OrderFlow MySQL database).
+        'orderflow' => [
+            'driver' => 'mysql',
+            'host' => env('ORDERFLOW_DB_HOST', '127.0.0.1'),
+            'port' => env('ORDERFLOW_DB_PORT', '3306'),
+            'database' => env('ORDERFLOW_DB_DATABASE', 'orderflow'),
+            'username' => env('ORDERFLOW_DB_USERNAME', 'root'),
+            'password' => env('ORDERFLOW_DB_PASSWORD', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => false,
+        ],
+
         'sqlite' => [
             'driver' => 'sqlite',
             'url' => env('DB_URL'),

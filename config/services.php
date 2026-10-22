@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    // Old OrderFlow site: base URL for downloading files during erp:import-orderflow.
+    'orderflow' => [
+        'files_url' => env('ORDERFLOW_FILES_URL'),
+    ],
+
 ];

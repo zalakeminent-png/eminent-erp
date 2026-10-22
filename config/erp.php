@@ -99,13 +99,17 @@ return [
         'inward' => ['label' => 'Inward Material', 'group' => 'Inventory', 'actions' => ['view', 'create', 'update', 'post', 'reverse', 'edit-posted', 'delete', 'export', 'override-vendor-check']],
         'outward' => ['label' => 'Outward Material', 'group' => 'Inventory', 'actions' => ['view', 'create', 'update', 'post', 'reverse', 'edit-posted', 'delete', 'export']],
 
+        // ---- Sales (from OrderFlow) ----------------------------------------
+        'sales-companies' => ['label' => 'Selling Companies', 'group' => 'Sales', 'actions' => ['view', 'create', 'update', 'deactivate']],
+        'customers' => ['label' => 'Customers', 'group' => 'Sales', 'actions' => ['view', 'create', 'update', 'deactivate', 'delete', 'import', 'export']],
+        'customer-documents' => ['label' => 'Customer Documents', 'group' => 'Sales', 'actions' => ['view', 'create', 'delete']],
+
+        // ---- Orders (from OrderFlow) ----------------------------------------
+        'orders' => ['label' => 'Order Sheet', 'group' => 'Orders', 'actions' => ['view', 'create', 'update', 'delete', 'approve', 'export']],
+        'dispatch' => ['label' => 'Dispatch', 'group' => 'Orders', 'actions' => ['view', 'create', 'update', 'approve', 'export']],
+        'raw-material-requests' => ['label' => 'Raw Material Requests', 'group' => 'Orders', 'actions' => ['view', 'create', 'update', 'cancel']],
+
         // ---- Reserved namespaces for future modules (no functionality yet)
-        'orders' => [
-            'label' => 'Order Sheet',
-            'group' => 'Operations',
-            'reserved' => true,
-            'actions' => ['view', 'create', 'update', 'delete', 'approve', 'export'],
-        ],
         'production-planning' => [
             'label' => 'Production Planning',
             'group' => 'Production',
@@ -121,12 +125,6 @@ return [
         'quality-control' => [
             'label' => 'Quality Control',
             'group' => 'Production',
-            'reserved' => true,
-            'actions' => ['view', 'create', 'update', 'approve', 'export'],
-        ],
-        'dispatch' => [
-            'label' => 'Dispatch',
-            'group' => 'Operations',
             'reserved' => true,
             'actions' => ['view', 'create', 'update', 'approve', 'export'],
         ],

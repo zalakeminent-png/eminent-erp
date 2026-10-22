@@ -1,6 +1,6 @@
 import {
-    ArrowDownToLine, ArrowUpFromLine, Boxes, Building, Building2, Factory, History, LayoutDashboard, ListTree, MapPin, Network, Package, PackageSearch,
-    Settings, ShieldCheck, Tags, Truck, Users, type LucideIcon,
+    ArrowDownToLine, ArrowUpFromLine, Boxes, ClipboardList, PackageOpen, Building, Building2, Factory, History, LayoutDashboard, ListTree, MapPin, Network, Package, PackageSearch,
+    Settings, ShieldCheck, ShoppingBag, Tags, Truck, UserRound, Users, type LucideIcon,
 } from 'lucide-react';
 
 export interface NavLinkItem {
@@ -26,6 +26,23 @@ export type NavItem = NavLinkItem | NavGroup;
  */
 export const navigation: NavItem[] = [
     { label: 'Dashboard', to: '/', icon: LayoutDashboard, permission: 'dashboard.view', end: true },
+    {
+        label: 'Orders',
+        icon: ClipboardList,
+        children: [
+            { label: 'Order Sheet', to: '/orders', icon: ClipboardList, permission: 'orders.view' },
+            { label: 'Dispatches', to: '/dispatches', icon: Truck, permission: 'dispatch.view' },
+            { label: 'Raw Material Requests', to: '/raw-material-requests', icon: PackageOpen, permission: 'raw-material-requests.view' },
+        ],
+    },
+    {
+        label: 'Sales',
+        icon: ShoppingBag,
+        children: [
+            { label: 'Customers', to: '/sales/customers', icon: UserRound, permission: 'customers.view' },
+            { label: 'Selling Companies', to: '/sales/companies', icon: Building2, permission: 'sales-companies.view' },
+        ],
+    },
     {
         label: 'Inventory',
         icon: Package,

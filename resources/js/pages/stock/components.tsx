@@ -259,8 +259,15 @@ export function ExportButton({ url, params, name, label = 'Export' }: { url: str
  * CSV import in two steps: "Check file" validates every row without saving;
  * "Import" saves the valid rows (existing records are skipped, never changed).
  */
-export function ImportDialog({ title, endpoint, templateUrl, columns, onClose, onImported }: {
-    title: string; endpoint: string; templateUrl: string; columns: string; onClose: () => void; onImported: () => void;
+export function ImportDialog({ title, endpoint, templateUrl, templateParams, columns, fields, options, ready = true, onClose, onImported }: {
+    title: string; endpoint: string; templateUrl: string; templateParams?: Record<string, string>; columns: string;
+    /** Extra values sent with the file (e.g. the selling company). */
+    fields?: Record<string, string>;
+    /** Controls shown above the file picker; changing them resets a checked file. */
+    options?: ReactNode;
+    /** False while required options are still missing. */
+    ready?: boolean;
+    onClose: () => void; onImported: () => void;
 }) {
     const toast = useToast();
     const [file, setFile] = useState<File | null>(null);
@@ -276,6 +283,7 @@ export function ImportDialog({ title, endpoint, templateUrl, columns, onClose, o
             const form = new FormData();
             form.append('file', file);
             if (dryRun) form.append('dry_run', '1');
+            Object.entries(fields ?? {}).forEach(([k, v]) => form.append(k, v));
             const { data } = await api.post<ImportResult>(endpoint, form);
             setResult(data);
             if (!dryRun) {
@@ -291,18 +299,21 @@ export function ImportDialog({ title, endpoint, templateUrl, columns, onClose, o
     };
 
     const done = result && !result.dry_run;
+    const fieldsKey = JSON.stringify(fields ?? {});
+    useEffect(() => { setResult(null); }, [fieldsKey]);
 
     return (
         <Modal open size="lg" title={title} onClose={onClose} footer={
             <>
                 <Button variant="secondary" onClick={onClose}>{done ? 'Close' : 'Cancel'}</Button>
-                {!done && <Button variant="secondary" disabled={!file} loading={busy && !result} onClick={() => send(true)}>Check file</Button>}
+                {!done && <Button variant="secondary" disabled={!file || !ready} loading={busy && !result} onClick={() => send(true)}>Check file</Button>}
                 {!done && <Button disabled={!result || result.summary.ready === 0} loading={busy && !!result} onClick={() => send(false)}>Import {result ? result.summary.ready : ''} row(s)</Button>}
             </>
         }>
             <div className="space-y-4">
+                {options}
                 <p>Columns: <span className="font-medium text-slate-800">{columns}</span>. Save your Excel sheet as <strong>CSV</strong> (File → Save As → CSV).</p>
-                <Button variant="ghost" size="sm" icon={<Download className="h-4 w-4" />} onClick={() => downloadFile(templateUrl, undefined, 'template.csv')}>Download template</Button>
+                <Button variant="ghost" size="sm" icon={<Download className="h-4 w-4" />} onClick={() => downloadFile(templateUrl, templateParams, 'template.csv')}>Download template</Button>
                 <label className="flex cursor-pointer items-center gap-3 rounded-md border-2 border-dashed border-slate-300 p-4 hover:border-brand-400">
                     <Upload className="h-5 w-5 text-slate-400" aria-hidden="true" />
                     <span>{file ? file.name : 'Choose a .csv file'}</span>

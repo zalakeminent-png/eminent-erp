@@ -17,6 +17,8 @@ class DatabaseSeeder extends Seeder
             RolesAndPermissionsSeeder::class,
             StructureSeeder::class,
             StockSeeder::class,
+            SalesSeeder::class,
+            OrdersSeeder::class,
         ]);
     }
 }

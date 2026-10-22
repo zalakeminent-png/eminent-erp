@@ -134,5 +134,7 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:departments.assign-managers|departments.assign-users|departments.create|warehouses.create|warehouses.update');
 
         require __DIR__.'/stock.php';
+        require __DIR__.'/sales.php';
+        require __DIR__.'/orders.php';
     });
 });

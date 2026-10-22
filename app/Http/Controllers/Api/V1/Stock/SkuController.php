@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\Structure\ChangesStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\Stock\Sku;
+use App\Models\Stock\SkuDrawing;
 use App\Models\Stock\StockDocument;
 use App\Models\Stock\VendorSku;
 use App\Services\ActivityLogger;
@@ -44,11 +45,12 @@ class SkuController extends Controller
             $like = Search::like($term);
             $query->where(fn ($q) => $q->whereRaw('LOWER(sku) LIKE ?', [$like])->orWhereRaw('LOWER(product_name) LIKE ?', [$like]));
         }
-        foreach (['category', 'material'] as $f) {
+        foreach (['category', 'material', 'sales_company_id'] as $f) {
             if ($request->filled($f)) {
                 $query->where($f, $request->query($f));
             }
         }
+        $query->with('salesCompany:id,name,prefix');
         if (in_array($request->query('status'), ['active', 'inactive'], true)) {
             $query->where('is_active', $request->query('status') === 'active');
         }
@@ -58,8 +60,8 @@ class SkuController extends Controller
         if ($request->query('export')) {
             abort_unless($request->user()->can('skus.export'), 403);
 
-            return Csv::download('sku-master', ['SKU', 'Product Name', 'Category', 'Material', 'Size', 'Unit', 'Reorder Level', 'Status'],
-                $query->cursor()->map(fn (Sku $s) => [$s->sku, $s->product_name, $s->category, $s->material, $s->size, $s->unit,
+            return Csv::download('sku-master', ['SKU', 'Product Name', 'Selling Company', 'Category', 'Material', 'Size', 'Unit', 'Reorder Level', 'Status'],
+                $query->cursor()->map(fn (Sku $s) => [$s->sku, $s->product_name, $s->salesCompany?->name, $s->category, $s->material, $s->size, $s->unit,
                     $s->reorder_level === null ? '' : StockOverview::number($s->reorder_level), $s->is_active ? 'Active' : 'Inactive']));
         }
 
@@ -100,7 +102,9 @@ class SkuController extends Controller
             'vendor' => ['id' => $m->vendor->id, 'code' => $m->vendor->code, 'name' => $m->vendor->name, 'is_active' => $m->vendor->is_active],
         ]);
 
-        return response()->json(['data' => $this->row($sku) + ['vendors' => $mappings]]);
+        $drawings = $sku->drawings()->with('uploader', 'updater')->get()->map(fn (SkuDrawing $d) => SkuMediaController::drawingRow($d));
+
+        return response()->json(['data' => $this->row($sku->load('salesCompany:id,name,prefix')) + ['vendors' => $mappings, 'drawings' => $drawings]]);
     }
 
     public function store(Request $request): JsonResponse
@@ -108,7 +112,7 @@ class SkuController extends Controller
         $sku = Sku::create($this->validated($request));
         $this->activity->log('sku.created', $sku, ['sku' => $sku->sku], "Created SKU {$sku->sku}");
 
-        return response()->json(['data' => $this->row($sku->refresh()), 'message' => "SKU {$sku->sku} created."], 201);
+        return response()->json(['data' => $this->row($sku->refresh()->load('salesCompany:id,name,prefix')), 'message' => "SKU {$sku->sku} created."], 201);
     }
 
     public function update(Request $request, Sku $sku): JsonResponse
@@ -121,7 +125,7 @@ class SkuController extends Controller
             $this->activity->log('sku.updated', $sku, ['changes' => $changes], "Updated SKU {$sku->sku}");
         }
 
-        return response()->json(['data' => $this->row($sku->refresh()), 'message' => 'SKU saved.']);
+        return response()->json(['data' => $this->row($sku->refresh()->load('salesCompany:id,name,prefix')), 'message' => 'SKU saved.']);
     }
 
     public function updateStatus(Request $request, Sku $sku): JsonResponse
@@ -129,7 +133,7 @@ class SkuController extends Controller
         $this->ensureCompany($sku);
         $this->changeStatus($request, $sku, 'skus', 'sku');
 
-        return response()->json(['data' => $this->row($sku->refresh()), 'message' => $sku->is_active ? 'SKU activated.' : 'SKU deactivated. Its history is kept.']);
+        return response()->json(['data' => $this->row($sku->refresh()->load('salesCompany:id,name,prefix')), 'message' => $sku->is_active ? 'SKU activated.' : 'SKU deactivated. Its history is kept.']);
     }
 
     /**
@@ -225,6 +229,7 @@ class SkuController extends Controller
             'size' => ['nullable', 'string', 'max:80'],
             'unit' => ['nullable', 'string', 'max:20'],
             'reorder_level' => ['nullable', 'regex:/^\d{1,12}(\.\d{1,3})?$/'],
+            'sales_company_id' => ['nullable', 'integer', Rule::exists('sales_companies', 'id')->where('company_id', Company::current()?->id)],
             'is_active' => [$sku ? 'prohibited' : 'sometimes', 'boolean'],
         ], [
             'sku.unique' => 'This SKU code already exists.',
@@ -251,6 +256,9 @@ class SkuController extends Controller
         return [
             'id' => $s->id, 'sku' => $s->sku, 'product_name' => $s->product_name, 'category' => $s->category, 'material' => $s->material,
             'size' => $s->size, 'unit' => $s->unit, 'reorder_level' => $s->reorder_level === null ? null : StockOverview::number($s->reorder_level),
+            'sales_company_id' => $s->sales_company_id,
+            'sales_company' => $s->relationLoaded('salesCompany') && $s->salesCompany ? ['id' => $s->salesCompany->id, 'name' => $s->salesCompany->name, 'prefix' => $s->salesCompany->prefix] : null,
+            'image_url' => $s->imageUrl(),
             'is_active' => $s->is_active, 'vendors_count' => $s->vendors_count ?? null, 'created_at' => $s->created_at?->toIso8601String(),
         ];
     }

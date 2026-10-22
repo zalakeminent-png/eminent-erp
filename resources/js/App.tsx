@@ -18,6 +18,8 @@ import RolePermissionsPage from '@/pages/roles/RolePermissionsPage';
 import ActivityLogPage from '@/pages/activity/ActivityLogPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import { stockRoutes } from '@/pages/stock/StockRoutes';
+import { salesRoutes } from '@/pages/sales/SalesRoutes';
+import { orderRoutes } from '@/pages/orders/OrderRoutes';
 import FactoryStructurePage from '@/pages/structure/FactoryStructurePage';
 import StructureTypesPage from '@/pages/structure/StructureTypesPage';
 import FactoryListPage from '@/pages/structure/factories/FactoryListPage';
@@ -70,6 +72,8 @@ export default function App() {
                         <Route path="activity-logs" element={<RequirePermission permission="activity-logs.view"><ActivityLogPage /></RequirePermission>} />
                     </Route>
 
+                    {orderRoutes()}
+                    {salesRoutes()}
                     {stockRoutes()}
 
                     <Route path="factory-setup">
