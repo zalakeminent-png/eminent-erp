@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\Orders\DispatchController;
 use App\Http\Controllers\Api\V1\Orders\DispatchWorkflowController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
 use App\Http\Controllers\Api\V1\Orders\OrderDocumentController;
+use App\Http\Controllers\Api\V1\Orders\OrderReportController;
 use App\Http\Controllers\Api\V1\Orders\PackingController;
 use App\Http\Controllers\Api\V1\Orders\RawMaterialRequestController;
 use App\Http\Controllers\Api\V1\Orders\RawMaterialWorkflowController;
@@ -13,6 +14,13 @@ use Illuminate\Support\Facades\Route;
 | Order Sheet, dispatches and raw material requests (from OrderFlow).
 | Included inside the authenticated /api/v1 group.
 */
+
+Route::controller(OrderReportController::class)->prefix('orders')->middleware('permission:orders.view')->group(function () {
+    Route::get('overview', 'overview');
+    Route::get('pending-shipments', 'pendingShipments');
+    Route::get('reports', 'reports');
+    Route::get('reports/{report}', 'export')->where('report', '[a-z-]+')->middleware('permission:orders.export');
+});
 
 Route::controller(OrderController::class)->prefix('orders')->whereNumber('order')->group(function () {
     Route::get('form-options', 'formOptions')->middleware('permission:orders.create|orders.update');

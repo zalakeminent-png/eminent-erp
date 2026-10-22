@@ -1,5 +1,5 @@
 import {
-    ArrowDownToLine, ArrowUpFromLine, Boxes, ClipboardList, PackageOpen, Building, Building2, Factory, History, LayoutDashboard, ListTree, MapPin, Network, Package, PackageSearch,
+    ArrowDownToLine, ArrowUpFromLine, Boxes, ClipboardList, FileBarChart, Gauge, PackageOpen, Timer, Building, Building2, Factory, History, LayoutDashboard, ListTree, MapPin, Network, Package, PackageSearch,
     Settings, ShieldCheck, ShoppingBag, Tags, Truck, UserRound, Users, type LucideIcon,
 } from 'lucide-react';
 
@@ -30,9 +30,12 @@ export const navigation: NavItem[] = [
         label: 'Orders',
         icon: ClipboardList,
         children: [
-            { label: 'Order Sheet', to: '/orders', icon: ClipboardList, permission: 'orders.view' },
+            { label: 'Overview', to: '/orders/overview', icon: Gauge, permission: 'orders.view' },
+            { label: 'Order Sheet', to: '/orders', icon: ClipboardList, permission: 'orders.view', end: true },
+            { label: 'Pending Shipments', to: '/orders/pending-shipments', icon: Timer, permission: 'orders.view' },
             { label: 'Dispatches', to: '/dispatches', icon: Truck, permission: 'dispatch.view' },
             { label: 'Raw Material Requests', to: '/raw-material-requests', icon: PackageOpen, permission: 'raw-material-requests.view' },
+            { label: 'Reports', to: '/orders/reports', icon: FileBarChart, permission: 'orders.view' },
         ],
     },
     {
