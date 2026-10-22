@@ -27,7 +27,7 @@ const details = {
     lots: [], packing_list: { boxes: [{ id: 'b1', boxNumber: 1, length: 20, breadth: 20, height: 20, contents: [{ itemId: 'item-a', productCode: 'ET-WTS022', quantity: 100, netWeight: 12, grossWeight: 13 }] }] },
     export_details: null, dispatch_summary: { items: { 'item-a': 1500 } },
     comments: [{ id: 1, user_name: 'factory.manager', user_role: 'factory_manager', thread: 'factory_to_admin', message: 'This order will take some time', created_at: '2026-07-10T18:46:37Z' }],
-    documents: [], dispatches: null, raw_material_requests: null, updated_at: null,
+    documents: null, dispatches: null, raw_material_requests: null, updated_at: null,
 };
 
 beforeEach(() => {

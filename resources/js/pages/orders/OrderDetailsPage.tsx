@@ -12,10 +12,10 @@ import { Alert, Badge, PageHeader } from '@/components/ui/Feedback';
 import { Table, Td, Th } from '@/components/ui/Table';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { cx } from '@/lib/format';
-import { formatBytes } from '@/pages/sales/types';
 import { DispatchCard, RawMaterialCard } from './components';
 import { DispatchSubmitDialog } from './DispatchDialogs';
 import { PackingListPanel } from './packing/PackingListPanel';
+import { OrderDocuments } from './OrderDocuments';
 import { RawMaterialRequestDialog } from './RawMaterialDialogs';
 import { formatDate, formatDateTime, formatNumber, statusTone, type OrderDetails, type OrderItem } from './types';
 
@@ -59,7 +59,7 @@ export default function OrderDetailsPage() {
         { key: 'dispatches', label: 'Dispatches', icon: <Truck className="h-4 w-4" />, count: o.dispatches?.length, hidden: o.dispatches === null },
         { key: 'materials', label: 'Raw materials', icon: <Package className="h-4 w-4" />, count: o.raw_material_requests?.length, hidden: o.raw_material_requests === null },
         { key: 'comments', label: 'Comments', icon: <MessageSquare className="h-4 w-4" />, count: o.comments.length },
-        { key: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" />, count: o.documents.length },
+        { key: 'documents', label: 'Documents', icon: <FileText className="h-4 w-4" />, count: o.documents?.length, hidden: o.documents === null },
     ];
 
     return (
@@ -168,17 +168,7 @@ export default function OrderDetailsPage() {
                         </div>
                     )}
                     {tab === 'comments' && <Comments order={o} onAdded={reload} />}
-                    {tab === 'documents' && (o.documents.length ? (
-                        <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
-                            {o.documents.map((d) => (
-                                <li key={d.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-                                    <FileText className="h-4 w-4 text-slate-400" />
-                                    <span className="font-medium text-slate-900">{d.name}</span>
-                                    <span className="text-xs text-slate-500">{d.original_name} {formatBytes(d.size)} · {d.uploaded_by_name ?? ''} {formatDate(d.uploaded_at)}</span>
-                                </li>
-                            ))}
-                        </ul>
-                    ) : <Empty>No documents attached.</Empty>)}
+                    {tab === 'documents' && <OrderDocuments order={o} onChanged={reload} />}
                 </div>
             </Card>
         </>

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Controller;
-use App\Models\Company;
 use App\Models\Orders\Order;
 use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +18,8 @@ use Illuminate\Validation\ValidationException;
  */
 class PackingController extends Controller
 {
+    use Concerns\OrderAccess;
+
     private const EPSILON = 0.0005;
 
     public function __construct(private readonly ActivityLogger $activity) {}
@@ -219,6 +220,6 @@ class PackingController extends Controller
 
     private function ensureCompany(Order $order): void
     {
-        abort_unless($order->company_id === Company::current()?->id, 404);
+        $this->ensureOrder($order);
     }
 }

@@ -22,10 +22,11 @@ class DispatchWorkflowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->office = $this->createUserWithPermissions(['orders.view', 'orders.update', 'dispatch.view', 'dispatch.approve']);
+        $this->office = $this->createUserWithPermissions(['orders.view', 'orders.update', 'dispatch.view', 'dispatch.approve', 'factories.access-all']);
         $this->factory = $this->createUserWithPermissions(['orders.view', 'orders.production', 'dispatch.view', 'dispatch.create']);
         $eo = SalesCompany::create(['name' => 'Eminent Overseas', 'prefix' => 'EO', 'is_active' => true]);
         $plant = Factory::factory()->create(['code' => 'F1', 'name' => 'Plant']);
+        $this->factory->forceFill(['factory_id' => $plant->id])->save();
         $customer = Customer::create(['sales_company_id' => $eo->id, 'type' => 'domestic', 'name' => 'Acme', 'gstin' => '24EOTPP6276L1ZX', 'address' => 'A',
             'contact_person' => 'B', 'phone' => '1', 'email' => 'a@b.test', 'is_active' => true]);
         $admin = $this->createAdmin();

@@ -242,7 +242,7 @@ class OrderflowImportTest extends TestCase
         $this->getJson($this->api('dispatches'))->assertOk()->assertJsonPath('data.0.order.order_no', 'EO-001/26-27');
         $this->getJson($this->api('raw-material-requests'))->assertOk()->assertJsonPath('data.0.purchase.no_details_required', true);
 
-        $viewer = $this->createUserWithPermissions(['orders.view']);
+        $viewer = $this->createUserWithPermissions(['orders.view', 'factories.access-all']);
         $this->actingAs($viewer)->getJson($this->api("orders/{$order->id}"))->assertOk()->assertJsonPath('data.dispatches', null);
         $this->getJson($this->api('dispatches'))->assertForbidden();
     }

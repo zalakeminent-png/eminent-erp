@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\Orders\DispatchController;
 use App\Http\Controllers\Api\V1\Orders\DispatchWorkflowController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
+use App\Http\Controllers\Api\V1\Orders\OrderDocumentController;
 use App\Http\Controllers\Api\V1\Orders\PackingController;
 use App\Http\Controllers\Api\V1\Orders\RawMaterialRequestController;
 use App\Http\Controllers\Api\V1\Orders\RawMaterialWorkflowController;
@@ -52,4 +53,12 @@ Route::controller(PackingController::class)->prefix('orders/{order}')->whereNumb
     Route::put('packing-list', 'savePackingList')->middleware('permission:orders.production');
     Route::put('export-details', 'saveExportDetails')->middleware('permission:orders.update');
     Route::put('bill-ship', 'saveBillShip')->middleware('permission:orders.update');
+});
+
+// Order documents: office only, as in OrderFlow.
+Route::controller(OrderDocumentController::class)->whereNumber(['order', 'document'])->middleware('permission:orders.update')->group(function () {
+    Route::post('orders/{order}/documents', 'store');
+    Route::post('order-documents/{document}', 'update');
+    Route::get('order-documents/{document}/download', 'download');
+    Route::delete('order-documents/{document}', 'destroy');
 });

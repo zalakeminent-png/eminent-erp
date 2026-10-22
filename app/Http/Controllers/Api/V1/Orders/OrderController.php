@@ -30,6 +30,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Order Sheet: list and full details of orders (incl. history imported from OrderFlow). */
 class OrderController extends Controller
 {
+    use Concerns\OrderAccess;
+
     private const SORTABLE = ['order_no', 'order_date', 'ready_date', 'customer_name', 'status', 'created_at'];
 
     /** Statuses the office sets by hand. */
@@ -162,12 +164,12 @@ class OrderController extends Controller
 
     private function ensureCompany(Order $order): void
     {
-        abort_unless($order->company_id === Company::current()?->id, 404);
+        $this->ensureOrder($order);
     }
 
     public function index(Request $request): JsonResponse|StreamedResponse
     {
-        $query = Order::query()->forCurrentCompany()->with('salesCompany:id,name,prefix')->withCount('items');
+        $query = $this->scopeOrders(Order::query())->with('salesCompany:id,name,prefix')->withCount('items');
         if ($term = trim((string) $request->query('search'))) {
             $like = Search::like($term);
             $query->where(fn ($q) => $q->whereRaw('LOWER(order_no) LIKE ?', [$like])->orWhereRaw('LOWER(customer_name) LIKE ?', [$like])
@@ -237,7 +239,7 @@ class OrderController extends Controller
             ]),
             'lots' => $order->lots ?? [], 'packing_list' => $order->packing_list, 'export_details' => $order->export_details, 'dispatch_summary' => $order->dispatch_summary,
             'comments' => $order->comments->map(fn (OrderComment $c) => $c->only(['id', 'user_name', 'user_role', 'thread', 'message']) + ['created_at' => $c->created_at?->toIso8601String()]),
-            'documents' => $order->documents->map(fn (OrderDocument $d) => $d->only(['id', 'name', 'original_name', 'mime_type', 'size', 'uploaded_by_name']) + ['uploaded_at' => $d->created_at?->toIso8601String()]),
+            'documents' => $user->can('orders.update') ? $order->documents->map(fn (OrderDocument $d) => OrderDocumentController::rowFor($d)) : null,
             'dispatches' => $user->can('dispatch.view') ? $order->dispatches->map(fn (Dispatch $d) => DispatchController::rowFor($d, true)) : null,
             'raw_material_requests' => $user->can('raw-material-requests.view') ? $order->rawMaterialRequests->map(fn (RawMaterialRequest $r) => RawMaterialRequestController::rowFor($r, true)) : null,
             'updated_at' => $order->updated_at?->toIso8601String(),

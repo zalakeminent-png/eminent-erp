@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Orders;
 
+use App\Models\Factory;
 use App\Models\Orders\Order;
 use App\Models\Orders\RawMaterialRequest;
 use App\Models\Sales\SalesCompany;
@@ -20,10 +21,11 @@ class RawMaterialWorkflowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->factory = $this->createUserWithPermissions(['orders.view', 'raw-material-requests.view', 'raw-material-requests.create']);
-        $this->office = $this->createUserWithPermissions(['orders.view', 'raw-material-requests.view', 'raw-material-requests.update']);
+        $plant = Factory::factory()->create(['code' => 'F1', 'name' => 'Plant']);
+        $this->factory = $this->createUserWithPermissions(['orders.view', 'raw-material-requests.view', 'raw-material-requests.create'], ['factory_id' => $plant->id]);
+        $this->office = $this->createUserWithPermissions(['orders.view', 'raw-material-requests.view', 'raw-material-requests.update', 'factories.access-all']);
         $eo = SalesCompany::create(['name' => 'EO', 'prefix' => 'EO', 'is_active' => true]);
-        $this->order = Order::create(['sales_company_id' => $eo->id, 'order_no' => 'EO-001/26-27', 'order_date' => '2026-10-01', 'order_type' => 'Domestic', 'status' => 'In Production', 'customer_name' => 'Acme']);
+        $this->order = Order::create(['sales_company_id' => $eo->id, 'order_no' => 'EO-001/26-27', 'order_date' => '2026-10-01', 'order_type' => 'Domestic', 'status' => 'In Production', 'customer_name' => 'Acme', 'factory_id' => $plant->id]);
     }
 
     private function raise(array $entries = [['material' => 'SS 304', 'specification' => '2MM', 'quantity' => 500, 'unit' => 'Kgs']])
@@ -42,7 +44,7 @@ class RawMaterialWorkflowTest extends TestCase
             ->assertOk()->assertJsonCount(2, 'data.entries');
         $this->assertSame($entryId, RawMaterialRequest::find($id)->entries[0]['id']); // stable ids
 
-        $other = $this->createUserWithPermissions(['raw-material-requests.create']);
+        $other = $this->createUserWithPermissions(['raw-material-requests.create', 'factories.access-all']);
         $this->actingAs($other)->postJson($this->api("raw-material-requests/{$id}/cancel"))->assertForbidden();
         $this->actingAs($this->factory)->putJson($this->api("raw-material-requests/{$id}/ordering"), ['no_details_required' => true, 'expected_arrival_date' => '2026-10-10'])->assertForbidden();
 

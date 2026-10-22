@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Orders;
 
+use App\Models\Factory;
 use App\Models\Orders\Order;
 use App\Models\Sales\SalesCompany;
 use App\Models\User;
@@ -19,10 +20,11 @@ class PackingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->factory = $this->createUserWithPermissions(['orders.view', 'orders.production']);
-        $this->office = $this->createUserWithPermissions(['orders.view', 'orders.update']);
+        $plant = Factory::factory()->create(['code' => 'F1', 'name' => 'Plant']);
+        $this->factory = $this->createUserWithPermissions(['orders.view', 'orders.production'], ['factory_id' => $plant->id]);
+        $this->office = $this->createUserWithPermissions(['orders.view', 'orders.update', 'factories.access-all']);
         $eo = SalesCompany::create(['name' => 'EO', 'prefix' => 'EO', 'is_active' => true]);
-        $this->order = Order::create(['sales_company_id' => $eo->id, 'order_no' => 'EO-001/26-27', 'order_date' => '2026-10-01', 'order_type' => 'Export',
+        $this->order = Order::create(['sales_company_id' => $eo->id, 'order_no' => 'EO-001/26-27', 'order_date' => '2026-10-01', 'order_type' => 'Export', 'factory_id' => $plant->id,
             'status' => 'In Production', 'customer_name' => 'Gulf', 'lots' => [['id' => 'lot-1', 'lotNumber' => 1, 'status' => 'Pending', 'items' => [['itemId' => 'a', 'quantity' => 40]]]]]);
         $this->order->items()->create(['line_key' => 'a', 'product_code' => 'ET-A', 'description' => 'Stud', 'quantity' => 100, 'unit' => 'Pcs', 'primer_required' => true, 'primer_qty' => 2]);
     }

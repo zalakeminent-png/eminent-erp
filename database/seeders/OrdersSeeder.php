@@ -20,15 +20,17 @@ class OrdersSeeder extends Seeder
 
     public const ROLE_GRANTS_MARKER = 'orders.default-role-permissions';
 
-    /** Grants added after the first release, applied once on existing installs. */
-    public const ROLE_GRANTS_V2_MARKER = 'orders.default-role-permissions.v2';
-
-    public const ROLE_PERMISSIONS_V2 = ['Factory Manager' => ['orders.production']];
+    /** Grants added after the first release, each applied once on existing installs (marker => grants). */
+    public const ROLE_PERMISSION_UPGRADES = [
+        'orders.default-role-permissions.v2' => ['Factory Manager' => ['orders.production']],
+        // Office roles see every factory's orders; factory roles only their own factory's.
+        'orders.default-role-permissions.v3' => ['Accountant' => ['factories.access-all']],
+    ];
 
     public const DEFAULT_ROLE_PERMISSIONS = [
         'Factory Manager' => ['orders.view', 'orders.production', 'dispatch.view', 'dispatch.create', 'raw-material-requests.view', 'raw-material-requests.create'],
         'Store Keeper' => ['orders.view', 'dispatch.view', 'raw-material-requests.view'],
-        'Accountant' => ['orders.view', 'orders.export', 'dispatch.view', 'dispatch.export', 'raw-material-requests.view'],
+        'Accountant' => ['orders.view', 'orders.export', 'dispatch.view', 'dispatch.export', 'raw-material-requests.view', 'factories.access-all'],
     ];
 
     public function run(PermissionCatalog $catalog): void
@@ -45,11 +47,14 @@ class OrdersSeeder extends Seeder
                 }
                 DB::table('seed_markers')->insert(['key' => self::ROLE_GRANTS_MARKER, 'applied_at' => now()]);
             }
-            if (! DB::table('seed_markers')->where('key', self::ROLE_GRANTS_V2_MARKER)->exists()) {
-                foreach (self::ROLE_PERMISSIONS_V2 as $roleName => $granted) {
+            foreach (self::ROLE_PERMISSION_UPGRADES as $marker => $grants) {
+                if (DB::table('seed_markers')->where('key', $marker)->exists()) {
+                    continue;
+                }
+                foreach ($grants as $roleName => $granted) {
                     Role::query()->where('name', $roleName)->where('guard_name', PermissionCatalog::GUARD)->first()?->givePermissionTo($granted);
                 }
-                DB::table('seed_markers')->insert(['key' => self::ROLE_GRANTS_V2_MARKER, 'applied_at' => now()]);
+                DB::table('seed_markers')->insert(['key' => $marker, 'applied_at' => now()]);
             }
         });
 

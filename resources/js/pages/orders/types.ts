@@ -144,7 +144,7 @@ export interface OrderDetails extends OrderSummary {
     export_details: Record<string, unknown> | null;
     dispatch_summary: { items?: Record<string, number>; lots?: Record<string, unknown> } | null;
     comments: { id: number; user_name: string; user_role: string | null; thread: string; message: string; created_at: string | null }[];
-    documents: { id: number; name: string; original_name: string; mime_type: string | null; size: number | null; uploaded_by_name: string | null; uploaded_at: string | null }[];
+    documents: { id: number; name: string; original_name: string; mime_type: string | null; size: number | null; uploaded_by_name: string | null; updated_by_name: string | null; uploaded_at: string | null; updated_at: string | null }[] | null;
     dispatches: Dispatch[] | null;
     raw_material_requests: RawMaterialRequest[] | null;
     updated_at: string | null;

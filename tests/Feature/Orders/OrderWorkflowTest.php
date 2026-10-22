@@ -104,8 +104,8 @@ class OrderWorkflowTest extends TestCase
     {
         $this->actingAs($this->admin);
         $id = $this->postJson($this->api('orders'), $this->payload())->json('data.id');
-        $factory = $this->createUserWithPermissions(['orders.view', 'orders.production']);
-        $office = $this->createUserWithPermissions(['orders.view', 'orders.update']);
+        $factory = $this->createUserWithPermissions(['orders.view', 'orders.production'], ['factory_id' => $this->plant->id]);
+        $office = $this->createUserWithPermissions(['orders.view', 'orders.update', 'factories.access-all']);
 
         $this->actingAs($factory)->patchJson($this->api("orders/{$id}/status"), ['status' => 'Ready for Dispatch'])->assertStatus(409);
         $this->patchJson($this->api("orders/{$id}/status"), ['status' => 'Hold'])->assertForbidden();
@@ -119,7 +119,7 @@ class OrderWorkflowTest extends TestCase
         $this->postJson($this->api("orders/{$id}/comments"), ['message' => 'Hold for payment'])->assertJsonPath('data.thread', 'admin_to_factory');
         $this->assertSame('Hold', Order::find($id)->status);
 
-        $viewer = $this->createUserWithPermissions(['orders.view']);
+        $viewer = $this->createUserWithPermissions(['orders.view', 'factories.access-all']);
         $this->actingAs($viewer)->postJson($this->api("orders/{$id}/comments"), ['message' => 'x'])->assertForbidden();
         $this->getJson($this->api("orders/{$id}"))->assertJsonPath('data.can.update', false)->assertJsonCount(2, 'data.comments');
     }
@@ -140,5 +140,22 @@ class OrderWorkflowTest extends TestCase
         $lots = OrderWriter::splitIntoLots([['line_key' => 'a', 'quantity' => 10.0], ['line_key' => 'b', 'quantity' => 2.5]], 3);
         $this->assertSame([4, 3, 3], array_map(fn ($l) => $l['items'][0]['quantity'], $lots));
         $this->assertEqualsWithDelta(2.5, array_sum(array_map(fn ($l) => $l['items'][1]['quantity'], $lots)), 0.0001);
+    }
+
+    public function test_factory_users_see_only_their_factorys_orders(): void
+    {
+        $this->actingAs($this->admin);
+        $mine = $this->postJson($this->api('orders'), $this->payload())->json('data.id');
+        $otherPlant = Factory::factory()->create(['code' => 'F2', 'name' => 'Other Plant']);
+        $theirs = $this->postJson($this->api('orders'), $this->payload(['factory_id' => $otherPlant->id]))->json('data.id');
+
+        $factoryUser = $this->createUserWithPermissions(['orders.view', 'orders.production'], ['factory_id' => $this->plant->id]);
+        $this->actingAs($factoryUser);
+        $this->assertSame([$mine], array_column($this->getJson($this->api('orders'))->json('data'), 'id'));
+        $this->getJson($this->api("orders/{$theirs}"))->assertNotFound();
+        $this->patchJson($this->api("orders/{$theirs}/status"), ['status' => 'In Production'])->assertNotFound();
+
+        $unassigned = $this->createUserWithPermissions(['orders.view']);
+        $this->actingAs($unassigned)->getJson($this->api('orders'))->assertJsonCount(0, 'data');
     }
 }

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Api\V1\Stock\SkuController;
 use App\Http\Controllers\Controller;
-use App\Models\Company;
 use App\Models\Orders\RawMaterialRequest;
 use App\Models\Orders\RawMaterialRequestEvent;
 use Illuminate\Http\JsonResponse;
@@ -13,9 +12,11 @@ use Illuminate\Http\Request;
 /** Raw material requests raised by factories against orders. */
 class RawMaterialRequestController extends Controller
 {
+    use Concerns\OrderAccess;
+
     public function index(Request $request): JsonResponse
     {
-        $query = RawMaterialRequest::query()->whereHas('order', fn ($q) => $q->where('company_id', Company::current()?->id))
+        $query = $this->scopeThroughOrder(RawMaterialRequest::query())
             ->with(['order:id,order_no,customer_name,customer_display_name', 'purchase'])->orderByDesc('request_no');
         if ($request->filled('status')) {
             $query->where('status', $request->query('status'));

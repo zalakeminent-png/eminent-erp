@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Api\V1\Stock\SkuController;
 use App\Http\Controllers\Controller;
-use App\Models\Company;
 use App\Models\Orders\Dispatch;
 use App\Models\Orders\DispatchEvent;
 use App\Models\Orders\DispatchItem;
@@ -15,9 +14,11 @@ use Illuminate\Http\Request;
 /** Dispatches across all orders. */
 class DispatchController extends Controller
 {
+    use Concerns\OrderAccess;
+
     public function index(Request $request): JsonResponse
     {
-        $query = Dispatch::query()->whereHas('order', fn ($q) => $q->where('company_id', Company::current()?->id))
+        $query = $this->scopeThroughOrder(Dispatch::query())
             ->with(['order:id,order_no,customer_name,customer_display_name', 'items'])->orderByDesc('dispatch_no');
         if ($request->filled('status')) {
             $query->where('status', $request->query('status'));

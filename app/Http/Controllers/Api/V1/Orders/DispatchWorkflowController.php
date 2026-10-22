@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Controller;
-use App\Models\Company;
 use App\Models\Orders\Dispatch;
 use App\Models\Orders\Order;
 use App\Models\User;
@@ -30,6 +29,8 @@ use Illuminate\Validation\ValidationException;
  */
 class DispatchWorkflowController extends Controller
 {
+    use Concerns\OrderAccess;
+
     private const PHONE = 'regex:/^[0-9+()\-\s\/,.]*$/';
 
     private const EDIT_LABELS = [
@@ -439,7 +440,7 @@ class DispatchWorkflowController extends Controller
 
     private function ensureCompany(?Order $order): void
     {
-        abort_unless($order && $order->company_id === Company::current()?->id, 404);
+        $this->ensureOrder($order);
     }
 
     private function date(mixed $date): string
