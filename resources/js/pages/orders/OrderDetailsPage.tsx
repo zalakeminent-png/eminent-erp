@@ -15,6 +15,7 @@ import { cx } from '@/lib/format';
 import { formatBytes } from '@/pages/sales/types';
 import { DispatchCard, RawMaterialCard } from './components';
 import { DispatchSubmitDialog } from './DispatchDialogs';
+import { RawMaterialRequestDialog } from './RawMaterialDialogs';
 import { formatDate, formatDateTime, formatNumber, statusTone, type OrderDetails, type OrderItem } from './types';
 
 type Tab = 'items' | 'packing' | 'dispatches' | 'materials' | 'comments' | 'documents';
@@ -25,6 +26,7 @@ export default function OrderDetailsPage() {
     const [tab, setTab] = useState<Tab>('items');
     const [pendingStatus, setPendingStatus] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
+    const [requesting, setRequesting] = useState(false);
     const [busy, setBusy] = useState(false);
     const toast = useToast();
     const navigate = useNavigate();
@@ -87,6 +89,7 @@ export default function OrderDetailsPage() {
                     {o.can.delete && <DeleteButton asButton url={`/orders/${o.id}`} label={o.order_no} onDeleted={() => navigate('/orders')}
                         message={<>Delete order <strong>{o.order_no}</strong>? This is only possible while it has no dispatches or raw material requests; otherwise cancel it.</>} />}
                 </div>} />
+            {requesting && <RawMaterialRequestDialog orderId={o.id} onClose={() => setRequesting(false)} onSaved={() => { setRequesting(false); setTab('materials'); reload(); }} />}
             {submitting && <DispatchSubmitDialog orderId={o.id} onClose={() => setSubmitting(false)} onSaved={() => { setSubmitting(false); setTab('dispatches'); reload(); }} />}
             {pendingStatus && (
                 <ConfirmDialog open loading={busy} tone={pendingStatus === 'Cancelled' || pendingStatus === 'Hold' ? 'danger' : 'primary'}
@@ -154,7 +157,16 @@ export default function OrderDetailsPage() {
                                 : <Empty>No dispatches yet.</Empty>}
                         </div>
                     )}
-                    {tab === 'materials' && (o.raw_material_requests?.length ? <div className="space-y-3">{o.raw_material_requests.map((r) => <RawMaterialCard key={r.id} request={r} />)}</div> : <Empty>No raw material requests.</Empty>)}
+                    {tab === 'materials' && (
+                        <div className="space-y-3">
+                            {o.can.rmr_create && o.status !== 'Cancelled' && (
+                                <div className="flex justify-end"><Button icon={<Package className="h-4 w-4" />} onClick={() => setRequesting(true)}>Request raw material</Button></div>
+                            )}
+                            {o.raw_material_requests?.length
+                                ? o.raw_material_requests.map((r) => <RawMaterialCard key={r.id} request={r} can={{ order: o.can.rmr_order, cancel: o.can.rmr_cancel }} onChanged={reload} />)
+                                : <Empty>No raw material requests.</Empty>}
+                        </div>
+                    )}
                     {tab === 'comments' && <Comments order={o} onAdded={reload} />}
                     {tab === 'documents' && (o.documents.length ? (
                         <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">

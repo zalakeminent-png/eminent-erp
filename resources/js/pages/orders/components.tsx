@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Pencil, RotateCcw, Truck, Undo2, XCircle } from 'lucide-react';
+import { CheckCircle2, PackageCheck, Pencil, RotateCcw, Truck, Undo2, XCircle } from 'lucide-react';
+import { useAuth } from '@/auth/AuthContext';
+import { RawMaterialCancelDialog, RawMaterialOrderingDialog, RawMaterialRequestDialog } from './RawMaterialDialogs';
 import { Badge } from '@/components/ui/Feedback';
 import { Button } from '@/components/ui/Button';
 import { DispatchDocumentsDialog, DispatchReasonDialog, DispatchSubmitDialog } from './DispatchDialogs';
@@ -81,8 +83,15 @@ export function DispatchCard({ dispatch: d, showOrder = false, can, onChanged }:
     );
 }
 
-export function RawMaterialCard({ request: r, showOrder = false }: { request: RawMaterialRequest; showOrder?: boolean }) {
+export function RawMaterialCard({ request: r, showOrder = false, can, onChanged }: {
+    request: RawMaterialRequest; showOrder?: boolean; can?: { order?: boolean; cancel?: boolean }; onChanged?: () => void;
+}) {
+    const { user } = useAuth();
+    const [action, setAction] = useState<'edit' | 'cancel' | 'order' | null>(null);
+    const done = () => { setAction(null); onChanged?.(); };
     const p = r.purchase;
+    const mine = user !== null && r.requested_by === user.id;
+    const pending = r.status === 'Pending';
     return (
         <div className="rounded-md border border-slate-200 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -110,6 +119,16 @@ export function RawMaterialCard({ request: r, showOrder = false }: { request: Ra
             )}
             {r.cancellation_reason && <p className="mt-2 text-sm text-red-700">Cancelled{r.cancelled_by_name ? ` by ${r.cancelled_by_name}` : ''}: {r.cancellation_reason}</p>}
             <Timeline events={r.events} />
+            {((mine && pending) || (can?.order && r.status !== 'Cancelled') || (can?.cancel && pending)) && (
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                    {can?.order && r.status !== 'Cancelled' && <Button size="sm" variant={p ? 'secondary' : 'primary'} icon={<PackageCheck className="h-4 w-4" />} onClick={() => setAction('order')}>{p ? 'Edit ordering details' : 'Mark as ordered'}</Button>}
+                    {mine && pending && <Button size="sm" variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => setAction('edit')}>Change</Button>}
+                    {(mine || can?.cancel) && pending && <Button size="sm" variant="ghost" icon={<XCircle className="h-4 w-4" />} onClick={() => setAction('cancel')}>Cancel request</Button>}
+                </div>
+            )}
+            {action === 'edit' && <RawMaterialRequestDialog request={r} onClose={() => setAction(null)} onSaved={done} />}
+            {action === 'order' && <RawMaterialOrderingDialog request={r} onClose={() => setAction(null)} onSaved={done} />}
+            {action === 'cancel' && <RawMaterialCancelDialog request={r} onClose={() => setAction(null)} onSaved={done} />}
         </div>
     );
 }

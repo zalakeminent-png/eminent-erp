@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\Orders\DispatchController;
 use App\Http\Controllers\Api\V1\Orders\DispatchWorkflowController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
 use App\Http\Controllers\Api\V1\Orders\RawMaterialRequestController;
+use App\Http\Controllers\Api\V1\Orders\RawMaterialWorkflowController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -37,3 +38,11 @@ Route::controller(DispatchWorkflowController::class)->whereNumber(['order', 'dis
     Route::post('dispatches/{dispatch}/deliver', 'deliver')->middleware('permission:dispatch.approve');
 });
 Route::get('raw-material-requests', [RawMaterialRequestController::class, 'index'])->middleware('permission:raw-material-requests.view');
+
+Route::controller(RawMaterialWorkflowController::class)->whereNumber(['order', 'rawMaterialRequest'])->group(function () {
+    Route::get('raw-material-requests/form-options', 'formOptions')->middleware('permission:raw-material-requests.create|raw-material-requests.update');
+    Route::post('orders/{order}/raw-material-requests', 'store')->middleware('permission:raw-material-requests.create');
+    Route::put('raw-material-requests/{rawMaterialRequest}', 'update')->middleware('permission:raw-material-requests.create');
+    Route::post('raw-material-requests/{rawMaterialRequest}/cancel', 'cancel')->middleware('permission:raw-material-requests.create|raw-material-requests.cancel');
+    Route::put('raw-material-requests/{rawMaterialRequest}/ordering', 'saveOrdering')->middleware('permission:raw-material-requests.update');
+});

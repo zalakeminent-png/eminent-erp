@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Package } from 'lucide-react';
+import { useAuth } from '@/auth/AuthContext';
 import { useApi } from '@/hooks/useApi';
 import { Card } from '@/components/ui/Card';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/Feedback';
@@ -11,9 +12,10 @@ import { RawMaterialCard } from './components';
 import type { RawMaterialRequest } from './types';
 
 export default function RawMaterialRequestsPage() {
+    const { can } = useAuth();
     const [status, setStatus] = useState('');
     const [page, setPage] = useState(1);
-    const { data, loading, error } = useApi<{ data: RawMaterialRequest[]; meta: PaginationMeta; filters: { statuses: string[] } }>('/raw-material-requests', { status, page });
+    const { data, loading, error, reload } = useApi<{ data: RawMaterialRequest[]; meta: PaginationMeta; filters: { statuses: string[] } }>('/raw-material-requests', { status, page });
     return (
         <>
             <PageHeader title="Raw Material Requests" description="Material the factories need for their orders, and the office's purchase details." />
@@ -28,7 +30,7 @@ export default function RawMaterialRequestsPage() {
                     <EmptyState icon={<Package className="h-6 w-6" />} title="No raw material requests found" />
                 ) : data ? (
                     <>
-                        <div className="space-y-3 p-4">{data.data.map((r) => <RawMaterialCard key={r.id} request={r} showOrder />)}</div>
+                        <div className="space-y-3 p-4">{data.data.map((r) => <RawMaterialCard key={r.id} request={r} showOrder can={{ order: can('raw-material-requests.update'), cancel: can('raw-material-requests.cancel') }} onChanged={reload} />)}</div>
                         <Pagination meta={data.meta} onPage={setPage} />
                     </>
                 ) : null}

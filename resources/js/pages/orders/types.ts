@@ -98,6 +98,7 @@ export interface Dispatch {
 export interface RawMaterialRequest {
     id: number;
     number: string;
+    requested_by: number | null;
     status: string;
     entries: { id: string; material: string; specification?: string; quantity: number; unit: string }[];
     remarks: string | null;
@@ -118,7 +119,7 @@ export interface OrderDetails extends OrderSummary {
     customer: { id: number; name: string; type: string; gstin: string | null; state: string | null; country: string | null; address: string | null } | null;
     customer_id: number | null;
     factory_id: number | null;
-    can: { update: boolean; production: boolean; delete: boolean; comment: boolean; dispatch_create?: boolean; dispatch_approve?: boolean };
+    can: { update: boolean; production: boolean; delete: boolean; comment: boolean; dispatch_create?: boolean; dispatch_approve?: boolean; rmr_create?: boolean; rmr_order?: boolean; rmr_cancel?: boolean };
     sales_company: (SalesCompanyRef & { gstin: string | null; address: string | null; email: string | null; phone: string | null; logo_url: string | null }) | null;
     bill_to: string | null;
     ship_to: string | null;

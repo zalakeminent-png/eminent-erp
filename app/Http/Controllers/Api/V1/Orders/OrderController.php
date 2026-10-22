@@ -216,6 +216,8 @@ class OrderController extends Controller
                 'update' => $user->can('orders.update'), 'production' => $user->can('orders.production'), 'delete' => $user->can('orders.delete'),
                 'comment' => $user->can('orders.update') || $user->can('orders.production'),
                 'dispatch_create' => $user->can('dispatch.create'), 'dispatch_approve' => $user->can('dispatch.approve'),
+                'rmr_create' => $user->can('raw-material-requests.create'), 'rmr_order' => $user->can('raw-material-requests.update'),
+                'rmr_cancel' => $user->can('raw-material-requests.cancel'),
             ],
             'sales_company' => $order->salesCompany ? $order->salesCompany->only(['id', 'name', 'prefix', 'gstin', 'address', 'email', 'phone']) + ['logo_url' => $order->salesCompany->logoUrl()] : null,
             'bill_to' => $order->bill_to, 'ship_to' => $order->ship_to, 'po_date' => $order->po_date?->toDateString(), 'pi_date' => $order->pi_date?->toDateString(),

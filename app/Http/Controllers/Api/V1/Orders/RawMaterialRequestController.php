@@ -31,7 +31,7 @@ class RawMaterialRequestController extends Controller
     {
         $p = $r->purchase;
         $row = [
-            'id' => $r->id, 'number' => $r->number(), 'status' => $r->status, 'entries' => $r->entries ?? [], 'remarks' => $r->remarks,
+            'id' => $r->id, 'number' => $r->number(), 'requested_by' => $r->requested_by, 'status' => $r->status, 'entries' => $r->entries ?? [], 'remarks' => $r->remarks,
             'requested_by_name' => $r->requested_by_name, 'created_at' => $r->created_at?->toIso8601String(),
             'cancelled_by_name' => $r->cancelled_by_name, 'cancellation_reason' => $r->cancellation_reason,
             'order' => $r->relationLoaded('order') && $r->order ? ['id' => $r->order->id, 'order_no' => $r->order->order_no, 'customer_name' => $r->order->customer_display_name ?: $r->order->customer_name] : null,
