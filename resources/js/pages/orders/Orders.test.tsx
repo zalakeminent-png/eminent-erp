@@ -60,7 +60,9 @@ describe('order sheet', () => {
         expect(screen.queryByRole('tab', { name: /Dispatches/ })).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole('tab', { name: /Packing list/ }));
-        expect(screen.getByText(/1 box · Net 12 kg · Gross 13 kg/)).toBeInTheDocument();
+        expect(screen.getByText('Box No. 01')).toBeInTheDocument();
+        expect(screen.getByText('12.00 kg')).toBeInTheDocument(); // total net
+        expect(screen.queryByRole('button', { name: 'Save packing list' })).not.toBeInTheDocument(); // view only without orders.production
         await userEvent.click(screen.getByRole('tab', { name: /Comments/ }));
         expect(screen.getByText('This order will take some time')).toBeInTheDocument();
     });

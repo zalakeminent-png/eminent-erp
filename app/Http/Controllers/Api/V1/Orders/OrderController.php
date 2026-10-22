@@ -201,7 +201,7 @@ class OrderController extends Controller
     public function show(Request $request, Order $order): JsonResponse
     {
         $this->ensureCompany($order);
-        $order->load(['salesCompany:id,name,prefix,gstin,address,email,phone,logo_path', 'customer:id,name,type,gstin,state,country', 'items.sku:id,sku,product_name,image_path',
+        $order->load(['salesCompany:id,name,prefix,gstin,address,email,phone,logo_path', 'customer', 'items.sku:id,sku,product_name,image_path',
             'comments', 'documents', 'dispatches.items', 'dispatches.events', 'rawMaterialRequests.purchase', 'rawMaterialRequests.events']);
         $user = $request->user();
         $order->dispatches->each->setRelation('order', $order);
@@ -210,11 +210,18 @@ class OrderController extends Controller
         return response()->json(['data' => self::summary($order) + [
             'released_at' => $order->released_at?->toIso8601String(),
             'factory_name' => $order->factory_name,
-            'customer' => $order->customer ? $order->customer->only(['id', 'name', 'type', 'gstin', 'state', 'country', 'address']) : null,
+            'customer' => $order->customer ? $order->customer->only(['id', 'name', 'type', 'gstin', 'pan', 'state', 'state_code', 'city', 'country', 'address',
+                'contact_person', 'phone', 'email', 'vat_no']) : null,
+            // Earlier export orders of the same selling company, to prefill export packing details.
+            'export_history' => $order->order_type === 'Export' ? Order::query()->forCurrentCompany()->where('sales_company_id', $order->sales_company_id)
+                ->where('order_type', 'Export')->whereKeyNot($order->id)->whereNotNull('export_details')->latest('updated_at')->limit(20)
+                ->get(['id', 'order_date', 'updated_at', 'export_details'])
+                ->map(fn (Order $o) => ['id' => $o->id, 'order_date' => $o->order_date?->toDateString(), 'updated_at' => $o->updated_at?->toIso8601String(), 'export_details' => $o->export_details]) : [],
             'customer_id' => $order->customer_id, 'factory_id' => $order->factory_id,
             'can' => [
                 'update' => $user->can('orders.update'), 'production' => $user->can('orders.production'), 'delete' => $user->can('orders.delete'),
                 'comment' => $user->can('orders.update') || $user->can('orders.production'),
+                'packing' => $user->can('orders.production'),
                 'dispatch_create' => $user->can('dispatch.create'), 'dispatch_approve' => $user->can('dispatch.approve'),
                 'rmr_create' => $user->can('raw-material-requests.create'), 'rmr_order' => $user->can('raw-material-requests.update'),
                 'rmr_cancel' => $user->can('raw-material-requests.cancel'),

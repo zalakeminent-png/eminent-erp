@@ -39,6 +39,8 @@ export interface Lot {
     status?: string;
     items: { itemId: string; quantity: number }[];
     shippedDate?: string;
+    actualDispatchDate?: string;
+    packingList?: PackingList;
 }
 
 export interface PackingBox {
@@ -116,10 +118,14 @@ export interface RawMaterialRequest {
 
 export interface OrderDetails extends OrderSummary {
     released_at: string | null;
-    customer: { id: number; name: string; type: string; gstin: string | null; state: string | null; country: string | null; address: string | null } | null;
+    customer: {
+        id: number; name: string; type: string; gstin: string | null; pan: string | null; state: string | null; state_code: string | null; city: string | null;
+        country: string | null; address: string | null; contact_person: string | null; phone: string | null; email: string | null; vat_no: string | null;
+    } | null;
+    export_history?: { id: number; order_date: string | null; updated_at: string | null; export_details: Record<string, unknown> }[];
     customer_id: number | null;
     factory_id: number | null;
-    can: { update: boolean; production: boolean; delete: boolean; comment: boolean; dispatch_create?: boolean; dispatch_approve?: boolean; rmr_create?: boolean; rmr_order?: boolean; rmr_cancel?: boolean };
+    can: { update: boolean; production: boolean; delete: boolean; comment: boolean; packing?: boolean; dispatch_create?: boolean; dispatch_approve?: boolean; rmr_create?: boolean; rmr_order?: boolean; rmr_cancel?: boolean };
     sales_company: (SalesCompanyRef & { gstin: string | null; address: string | null; email: string | null; phone: string | null; logo_url: string | null }) | null;
     bill_to: string | null;
     ship_to: string | null;

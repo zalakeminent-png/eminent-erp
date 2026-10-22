@@ -15,6 +15,7 @@ import { cx } from '@/lib/format';
 import { formatBytes } from '@/pages/sales/types';
 import { DispatchCard, RawMaterialCard } from './components';
 import { DispatchSubmitDialog } from './DispatchDialogs';
+import { PackingListPanel } from './packing/PackingListPanel';
 import { RawMaterialRequestDialog } from './RawMaterialDialogs';
 import { formatDate, formatDateTime, formatNumber, statusTone, type OrderDetails, type OrderItem } from './types';
 
@@ -51,11 +52,10 @@ export default function OrderDetailsPage() {
     if (loading && !o) return <LoadingBlock />;
     if (!o) return null;
 
-    const lineByKey = new Map(o.items.map((i) => [i.line_key, i]));
     const canSubmitDispatch = Boolean(o.can.dispatch_create) && !['Released', 'Hold', 'Cancelled', 'Fully Dispatched', 'Completed'].includes(o.status);
     const tabs: { key: Tab; label: string; icon: ReactNode; count?: number; hidden?: boolean }[] = [
         { key: 'items', label: 'Items & lots', icon: <Package className="h-4 w-4" />, count: o.items.length },
-        { key: 'packing', label: 'Packing list', icon: <Boxes className="h-4 w-4" />, count: o.packing_list?.boxes?.length ?? 0 },
+        { key: 'packing', label: 'Packing list', icon: <Boxes className="h-4 w-4" />, count: o.lots.length ? o.lots.filter((l) => l.packingList).length : o.packing_list?.boxes?.length ?? 0 },
         { key: 'dispatches', label: 'Dispatches', icon: <Truck className="h-4 w-4" />, count: o.dispatches?.length, hidden: o.dispatches === null },
         { key: 'materials', label: 'Raw materials', icon: <Package className="h-4 w-4" />, count: o.raw_material_requests?.length, hidden: o.raw_material_requests === null },
         { key: 'comments', label: 'Comments', icon: <MessageSquare className="h-4 w-4" />, count: o.comments.length },
@@ -146,7 +146,7 @@ export default function OrderDetailsPage() {
                 </div>
                 <div className="p-4">
                     {tab === 'items' && <ItemsAndLots order={o} />}
-                    {tab === 'packing' && <PackingListView order={o} lineByKey={lineByKey} />}
+                    {tab === 'packing' && <PackingTab order={o} onSaved={reload} />}
                     {tab === 'dispatches' && (
                         <div className="space-y-3">
                             {canSubmitDispatch && (
@@ -264,39 +264,27 @@ function ItemsAndLots({ order }: { order: OrderDetails }) {
     );
 }
 
-function PackingListView({ order, lineByKey }: { order: OrderDetails; lineByKey: Map<string, OrderItem> }) {
-    const boxes = order.packing_list?.boxes ?? [];
-    if (!boxes.length) return <Empty>No packing list yet.</Empty>;
-    const totals = boxes.reduce((t, b) => {
-        const net = b.contents.reduce((s, c) => s + (c.netWeight ?? 0), 0) || (b.netWeight ?? 0);
-        const gross = b.contents.reduce((s, c) => s + (c.grossWeight ?? 0), 0) || (b.grossWeight ?? 0);
-        return { net: t.net + net, gross: t.gross + gross };
-    }, { net: 0, gross: 0 });
+function PackingTab({ order, onSaved }: { order: OrderDetails; onSaved: () => void }) {
+    const [open, setOpen] = useState<string | null>(order.lots[0]?.id ?? null);
+    if (!order.lots.length) return <PackingListPanel key={order.updated_at ?? 'order'} order={order} onSaved={onSaved} />;
+    const byKey = new Map(order.items.map((i) => [i.line_key, i]));
     return (
         <div className="space-y-3">
-            <p className="text-sm text-slate-600">{boxes.length} box{boxes.length === 1 ? '' : 'es'} · Net {formatNumber(totals.net)} kg · Gross {formatNumber(totals.gross)} kg</p>
-            <div className="overflow-x-auto rounded-md border border-slate-200">
-                <Table>
-                    <thead><tr><Th>Box</Th><Th>Size (L × B × H cm)</Th><Th>Contents</Th><Th className="text-right">Net kg</Th><Th className="text-right">Gross kg</Th></tr></thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
-                        {boxes.map((b) => (
-                            <tr key={b.id}>
-                                <Td className="font-medium">{b.boxNumber}</Td>
-                                <Td className="whitespace-nowrap tabular-nums">{[b.length, b.breadth, b.height].map((v) => formatNumber(v ?? null)).join(' × ')}</Td>
-                                <Td>
-                                    <ul className="space-y-0.5">
-                                        {b.contents.map((c, n) => (
-                                            <li key={n} className="text-sm"><span className="font-mono text-xs">{c.productCode}</span>{c.isPrimer ? ' (primer)' : ''} — {formatNumber(c.quantity)} {c.unit ?? lineByKey.get(c.itemId)?.unit}</li>
-                                        ))}
-                                    </ul>
-                                </Td>
-                                <Td className="text-right tabular-nums">{formatNumber(b.contents.reduce((s, c) => s + (c.netWeight ?? 0), 0) || b.netWeight || 0)}</Td>
-                                <Td className="text-right tabular-nums">{formatNumber(b.contents.reduce((s, c) => s + (c.grossWeight ?? 0), 0) || b.grossWeight || 0)}</Td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </Table>
-            </div>
+            {order.lots.map((lot) => (
+                <div key={lot.id} className="rounded-md border border-slate-200">
+                    <button type="button" aria-expanded={open === lot.id} onClick={() => setOpen(open === lot.id ? null : lot.id)}
+                        className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50">
+                        <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-slate-900">Lot {lot.lotNumber}</span>
+                            {lot.status && <Badge tone={statusTone(lot.status)}>{lot.status}</Badge>}
+                            {lot.actualDispatchDate && <span className="text-xs text-slate-500">Shipped {formatDate(lot.actualDispatchDate)}</span>}
+                            {lot.packingList ? <Badge tone="success">Packed · {lot.packingList.boxes?.length ?? 0} boxes</Badge> : <Badge>Not packed</Badge>}
+                        </span>
+                        <span className="text-xs text-slate-500">{lot.items.map((li) => `${byKey.get(li.itemId)?.product_code ?? '?'} × ${formatNumber(li.quantity)}`).join(', ')}</span>
+                    </button>
+                    {open === lot.id && <div className="border-t border-slate-200 p-3"><PackingListPanel key={`${lot.id}-${order.updated_at}`} order={order} lotId={lot.id} onSaved={onSaved} /></div>}
+                </div>
+            ))}
         </div>
     );
 }

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\Orders\DispatchController;
 use App\Http\Controllers\Api\V1\Orders\DispatchWorkflowController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
+use App\Http\Controllers\Api\V1\Orders\PackingController;
 use App\Http\Controllers\Api\V1\Orders\RawMaterialRequestController;
 use App\Http\Controllers\Api\V1\Orders\RawMaterialWorkflowController;
 use Illuminate\Support\Facades\Route;
@@ -45,4 +46,10 @@ Route::controller(RawMaterialWorkflowController::class)->whereNumber(['order', '
     Route::put('raw-material-requests/{rawMaterialRequest}', 'update')->middleware('permission:raw-material-requests.create');
     Route::post('raw-material-requests/{rawMaterialRequest}/cancel', 'cancel')->middleware('permission:raw-material-requests.create|raw-material-requests.cancel');
     Route::put('raw-material-requests/{rawMaterialRequest}/ordering', 'saveOrdering')->middleware('permission:raw-material-requests.update');
+});
+
+Route::controller(PackingController::class)->prefix('orders/{order}')->whereNumber('order')->group(function () {
+    Route::put('packing-list', 'savePackingList')->middleware('permission:orders.production');
+    Route::put('export-details', 'saveExportDetails')->middleware('permission:orders.update');
+    Route::put('bill-ship', 'saveBillShip')->middleware('permission:orders.update');
 });
