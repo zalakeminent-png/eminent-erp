@@ -105,7 +105,8 @@ return [
         'customer-documents' => ['label' => 'Customer Documents', 'group' => 'Sales', 'actions' => ['view', 'create', 'delete']],
 
         // ---- Orders (from OrderFlow) ----------------------------------------
-        'orders' => ['label' => 'Order Sheet', 'group' => 'Orders', 'actions' => ['view', 'create', 'update', 'delete', 'approve', 'export']],
+        // production: factory side of an order (accept, ready for dispatch, packing, comments to the office)
+        'orders' => ['label' => 'Order Sheet', 'group' => 'Orders', 'actions' => ['view', 'create', 'update', 'production', 'delete', 'export']],
         'dispatch' => ['label' => 'Dispatch', 'group' => 'Orders', 'actions' => ['view', 'create', 'update', 'approve', 'export']],
         'raw-material-requests' => ['label' => 'Raw Material Requests', 'group' => 'Orders', 'actions' => ['view', 'create', 'update', 'cancel']],
 

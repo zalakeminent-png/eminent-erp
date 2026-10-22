@@ -139,7 +139,7 @@ export function SelectField({ label, value, onChange, options, placeholder, requ
  * Searchable picker backed by an API "options" endpoint. The selected item
  * is shown with a clear button; typing searches the server.
  */
-function SearchPicker<T extends { id: number }>({ label, endpoint, params, value, onChange, render, renderSelected, placeholder, required, error, disabled }: {
+export function SearchPicker<T extends { id: number }>({ label, endpoint, params, value, onChange, render, renderSelected, placeholder, required, error, disabled }: {
     label: string; endpoint: string; params?: Record<string, unknown>; value: T | null; onChange: (item: T | null) => void;
     render: (item: T) => ReactNode; renderSelected: (item: T) => ReactNode; placeholder: string; required?: boolean; error?: string; disabled?: boolean;
 }) {

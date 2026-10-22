@@ -5,22 +5,165 @@ namespace App\Http\Controllers\Api\V1\Orders;
 use App\Http\Controllers\Api\V1\Stock\SkuController;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
+use App\Models\Factory;
 use App\Models\Orders\Dispatch;
 use App\Models\Orders\Order;
 use App\Models\Orders\OrderComment;
 use App\Models\Orders\OrderDocument;
 use App\Models\Orders\OrderItem;
 use App\Models\Orders\RawMaterialRequest;
+use App\Models\Sales\SalesCompany;
+use App\Models\Stock\Sku;
+use App\Services\ActivityLogger;
+use App\Services\Orders\OrderNumber;
+use App\Services\Orders\OrderWriter;
 use App\Support\Csv;
 use App\Support\Search;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Order Sheet: list and full details of orders (incl. history imported from OrderFlow). */
 class OrderController extends Controller
 {
     private const SORTABLE = ['order_no', 'order_date', 'ready_date', 'customer_name', 'status', 'created_at'];
+
+    /** Statuses the office sets by hand. */
+    public const OFFICE_STATUSES = ['Released', 'Hold', 'Cancelled'];
+
+    /** Set only by approved dispatches. */
+    public const DISPATCH_STATUSES = ['Partially Dispatched', 'Fully Dispatched'];
+
+    public function __construct(private readonly ActivityLogger $activity, private readonly OrderWriter $writer) {}
+
+    /** Choices for the order form. */
+    public function formOptions(): JsonResponse
+    {
+        return response()->json(['data' => [
+            'sales_companies' => SalesCompany::query()->forCurrentCompany()->active()->orderBy('name')->get(['id', 'name', 'prefix']),
+            'factories' => Factory::query()->where('company_id', Company::current()?->id)->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']),
+            'released_by' => Order::query()->forCurrentCompany()->whereNotNull('released_by')->distinct()->orderBy('released_by')->pluck('released_by'),
+            'units' => Sku::UNITS,
+            'materials' => Sku::MATERIALS,
+        ]]);
+    }
+
+    /** Preview of the number the next order will get (assigned for real on save). */
+    public function nextNumber(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'sales_company_id' => ['required', 'integer', Rule::exists('sales_companies', 'id')->where('company_id', Company::current()?->id)],
+            'order_date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        return response()->json(['data' => ['order_no' => OrderNumber::next(SalesCompany::findOrFail($data['sales_company_id']), $data['order_date'] ?? now()->toDateString())]]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $order = $this->writer->create($request);
+        $this->activity->log('order.created', $order, ['order_no' => $order->order_no, 'items' => $order->items()->count()], "Released order {$order->order_no}");
+
+        return response()->json(['data' => ['id' => $order->id, 'order_no' => $order->order_no], 'message' => "Order {$order->order_no} created."], 201);
+    }
+
+    public function update(Request $request, Order $order): JsonResponse
+    {
+        $this->ensureCompany($order);
+        $order = $this->writer->update($request, $order);
+        $this->activity->log('order.updated', $order, ['order_no' => $order->order_no], "Updated order {$order->order_no}");
+
+        return response()->json(['data' => ['id' => $order->id, 'order_no' => $order->order_no], 'message' => 'Order saved.']);
+    }
+
+    /**
+     * Status changes. Office (orders.update): Released, Hold, Cancelled.
+     * Factory (orders.production): accept (Released → In Production) and Ready for Dispatch.
+     * Partially / Fully Dispatched follow approved dispatches only.
+     */
+    public function updateStatus(Request $request, Order $order): JsonResponse
+    {
+        $this->ensureCompany($order);
+        $status = $request->validate(['status' => ['required', Rule::in(Order::STATUSES)]])['status'];
+        $user = $request->user();
+
+        if (in_array($status, self::DISPATCH_STATUSES, true)) {
+            throw ValidationException::withMessages(['status' => 'Partially and Full Order Dispatched are set automatically when a dispatch is approved. Submit the dispatch instead.']);
+        }
+        $from = DB::transaction(function () use ($order, $status, $user) {
+            $order = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $from = $order->status;
+            if ($from === $status) {
+                return $from;
+            }
+            if (in_array($status, self::OFFICE_STATUSES, true)) {
+                abort_unless($user->can('orders.update'), 403, 'Only the office can set this status.');
+            } elseif ($status === 'In Production') {
+                abort_unless($user->can('orders.production'), 403, 'Only the factory can accept an order.');
+                abort_unless(in_array($from, ['Released', 'Ready for Dispatch', 'Delayed', 'Pending', 'In Process'], true), 409, "An order that is {$from} cannot be moved to In Production.");
+            } elseif ($status === 'Ready for Dispatch') {
+                abort_unless($user->can('orders.production'), 403, 'Only the factory can mark an order ready for dispatch.');
+                abort_if(in_array($from, ['Released', 'Hold', 'Cancelled', 'Fully Dispatched', 'Completed'], true), 409,
+                    $from === 'Released' ? 'Accept the order before marking it ready for dispatch.' : "An order that is {$from} cannot be marked ready for dispatch.");
+            } else {
+                abort_unless($user->can('orders.update'), 403);
+            }
+            $order->status = $status;
+            $order->save();
+
+            return $from;
+        });
+        if ($from !== $status) {
+            $verb = $from === 'Released' && $status === 'In Production' ? 'Accepted order' : 'Changed status of order';
+            $this->activity->log('order.status-changed', $order, ['from' => $from, 'to' => $status], "{$verb} {$order->order_no}: {$from} → {$status}");
+        }
+
+        return response()->json(['data' => ['status' => $status], 'message' => $from === 'Released' && $status === 'In Production'
+            ? 'Order accepted. Status: In Production.' : "Status changed to {$status}."]);
+    }
+
+    /** Office comments go to the factory and factory comments to the office. */
+    public function storeComment(Request $request, Order $order): JsonResponse
+    {
+        $this->ensureCompany($order);
+        $user = $request->user();
+        abort_unless($user->can('orders.update') || $user->can('orders.production'), 403);
+        $message = trim($request->validate(['message' => ['required', 'string', 'max:2000']])['message']);
+        abort_if($message === '', 422, 'Write a comment first.');
+        $office = $user->can('orders.update');
+        $comment = $order->comments()->create([
+            'user_id' => $user->id, 'user_name' => $user->full_name, 'user_role' => $office ? 'office' : 'factory',
+            'thread' => $office ? 'admin_to_factory' : 'factory_to_admin', 'message' => $message,
+        ]);
+
+        return response()->json(['data' => $comment->only(['id', 'user_name', 'user_role', 'thread', 'message']) + ['created_at' => $comment->created_at?->toIso8601String()],
+            'message' => 'Comment added.'], 201);
+    }
+
+    /** Only orders without dispatches can be deleted; otherwise cancel them. */
+    public function destroy(Order $order): JsonResponse
+    {
+        $this->ensureCompany($order);
+        if ($order->dispatches()->where('status', '!=', 'Withdrawn')->exists() || $order->rawMaterialRequests()->exists()) {
+            return response()->json(['message' => "Order {$order->order_no} has dispatches or raw material requests and cannot be deleted. Cancel it instead."], 409);
+        }
+        $no = $order->order_no;
+        $paths = $order->documents()->pluck('path')->all();
+        $order->delete();
+        Storage::disk(OrderDocument::DISK)->delete($paths);
+        $this->activity->log('order.deleted', null, ['order_no' => $no], "Deleted order {$no}");
+
+        return response()->json(['message' => "Order {$no} deleted."]);
+    }
+
+    private function ensureCompany(Order $order): void
+    {
+        abort_unless($order->company_id === Company::current()?->id, 404);
+    }
 
     public function index(Request $request): JsonResponse|StreamedResponse
     {
@@ -57,7 +200,7 @@ class OrderController extends Controller
 
     public function show(Request $request, Order $order): JsonResponse
     {
-        abort_unless($order->company_id === Company::current()?->id, 404);
+        $this->ensureCompany($order);
         $order->load(['salesCompany:id,name,prefix,gstin,address,email,phone,logo_path', 'customer:id,name,type,gstin,state,country', 'items.sku:id,sku,product_name,image_path',
             'comments', 'documents', 'dispatches.items', 'dispatches.events', 'rawMaterialRequests.purchase', 'rawMaterialRequests.events']);
         $user = $request->user();
@@ -65,13 +208,18 @@ class OrderController extends Controller
         return response()->json(['data' => self::summary($order) + [
             'released_at' => $order->released_at?->toIso8601String(),
             'factory_name' => $order->factory_name,
-            'customer' => $order->customer ? $order->customer->only(['id', 'name', 'type', 'gstin', 'state', 'country']) : null,
+            'customer' => $order->customer ? $order->customer->only(['id', 'name', 'type', 'gstin', 'state', 'country', 'address']) : null,
+            'customer_id' => $order->customer_id, 'factory_id' => $order->factory_id,
+            'can' => [
+                'update' => $user->can('orders.update'), 'production' => $user->can('orders.production'), 'delete' => $user->can('orders.delete'),
+                'comment' => $user->can('orders.update') || $user->can('orders.production'),
+            ],
             'sales_company' => $order->salesCompany ? $order->salesCompany->only(['id', 'name', 'prefix', 'gstin', 'address', 'email', 'phone']) + ['logo_url' => $order->salesCompany->logoUrl()] : null,
             'bill_to' => $order->bill_to, 'ship_to' => $order->ship_to, 'po_date' => $order->po_date?->toDateString(), 'pi_date' => $order->pi_date?->toDateString(),
             'quotation_no' => $order->quotation_no, 'quotation_date' => $order->quotation_date?->toDateString(), 'invoice_nos' => $order->invoice_nos ?? [],
             'comments_from_factory' => $order->comments_from_factory, 'dispatch_date' => $order->dispatch_date?->toDateString(), 'lr_no' => $order->lr_no, 'pod' => $order->pod,
             'items' => $order->items->map(fn (OrderItem $i) => [
-                'id' => $i->id, 'line_key' => $i->line_key, 'product_code' => $i->product_code, 'description' => $i->description, 'material' => $i->material,
+                'id' => $i->id, 'line_key' => $i->line_key, 'sku_id' => $i->sku_id, 'product_code' => $i->product_code, 'description' => $i->description, 'material' => $i->material,
                 'quantity' => $i->quantity, 'unit' => $i->unit, 'special_remarks' => $i->special_remarks, 'primer_required' => $i->primer_required, 'primer_qty' => $i->primer_qty,
                 'sku' => $i->sku ? ['id' => $i->sku->id, 'sku' => $i->sku->sku, 'product_name' => $i->sku->product_name, 'image_url' => $i->sku->imageUrl()] : null,
             ]),

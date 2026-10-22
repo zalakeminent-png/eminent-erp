@@ -25,7 +25,7 @@ Route::controller(StockOverviewController::class)->prefix('stock')->group(functi
 });
 
 Route::controller(SkuController::class)->prefix('skus')->group(function () use ($anyStock) {
-    Route::get('options', 'options')->middleware($anyStock.'|vendor-skus.view');
+    Route::get('options', 'options')->middleware($anyStock.'|vendor-skus.view|orders.create|orders.update');
     Route::get('template', 'template')->middleware('permission:skus.import');
     Route::post('import', 'import')->middleware('permission:skus.import');
     Route::get('/', 'index')->middleware('permission:skus.view');

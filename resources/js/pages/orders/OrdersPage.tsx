@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardList } from 'lucide-react';
+import { ClipboardList, Plus } from 'lucide-react';
+import { ButtonLink } from '@/components/ui/Button';
 import { useAuth } from '@/auth/AuthContext';
 import { useApi, useDebouncedValue } from '@/hooks/useApi';
 import { Card } from '@/components/ui/Card';
@@ -31,7 +32,12 @@ export default function OrdersPage() {
     return (
         <>
             <PageHeader title="Order Sheet" description="Orders released to the factories, with their items, lots, packing lists, dispatches and raw material requests."
-                actions={can('orders.export') && <HeaderActions><ExportButton url="/orders" params={params} name="orders" /></HeaderActions>} />
+                actions={(can('orders.export') || can('orders.create')) && (
+                    <HeaderActions>
+                        {can('orders.export') && <ExportButton url="/orders" params={params} name="orders" />}
+                        {can('orders.create') && <ButtonLink to="/orders/new" icon={<Plus className="h-4 w-4" />}>New order</ButtonLink>}
+                    </HeaderActions>
+                )} />
             <Card>
                 <StockFilters>
                     <SearchInput value={search} onChange={(v) => { setSearch(v); list.update({ search: v }); }} placeholder="Search order no, customer, site, PO or PI" />

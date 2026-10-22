@@ -21,6 +21,7 @@ export interface OrderSummary {
 export interface OrderItem {
     id: number;
     line_key: string;
+    sku_id: number | null;
     product_code: string;
     description: string | null;
     material: string | null;
@@ -114,7 +115,10 @@ export interface RawMaterialRequest {
 
 export interface OrderDetails extends OrderSummary {
     released_at: string | null;
-    customer: { id: number; name: string; type: string; gstin: string | null; state: string | null; country: string | null } | null;
+    customer: { id: number; name: string; type: string; gstin: string | null; state: string | null; country: string | null; address: string | null } | null;
+    customer_id: number | null;
+    factory_id: number | null;
+    can: { update: boolean; production: boolean; delete: boolean; comment: boolean };
     sales_company: (SalesCompanyRef & { gstin: string | null; address: string | null; email: string | null; phone: string | null; logo_url: string | null }) | null;
     bill_to: string | null;
     ship_to: string | null;

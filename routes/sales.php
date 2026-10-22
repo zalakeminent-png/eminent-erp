@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::controller(SalesCompanyController::class)->prefix('sales-companies')->whereNumber('salesCompany')->group(function () {
-    Route::get('options', 'options')->middleware('permission:sales-companies.view|customers.view|skus.view');
+    Route::get('options', 'options')->middleware('permission:sales-companies.view|customers.view|skus.view|orders.view');
     Route::get('/', 'index')->middleware('permission:sales-companies.view');
     Route::post('/', 'store')->middleware('permission:sales-companies.create');
     Route::get('{salesCompany}', 'show')->middleware('permission:sales-companies.view');
@@ -22,7 +22,7 @@ Route::controller(SalesCompanyController::class)->prefix('sales-companies')->whe
 });
 
 Route::controller(CustomerController::class)->prefix('customers')->whereNumber('customer')->group(function () {
-    Route::get('options', 'options')->middleware('permission:customers.view');
+    Route::get('options', 'options')->middleware('permission:customers.view|orders.create|orders.update');
     Route::get('template', 'template')->middleware('permission:customers.import');
     Route::post('import', 'import')->middleware('permission:customers.import');
     Route::get('/', 'index')->middleware('permission:customers.view');

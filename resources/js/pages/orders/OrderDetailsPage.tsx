@@ -1,6 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Boxes, FileText, MessageSquare, Package, Truck } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Boxes, CheckCircle2, FileText, MessageSquare, Package, PackageCheck, Pencil, Send, Truck } from 'lucide-react';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/Toast';
+import { api, errorMessage } from '@/lib/api';
+import { DeleteButton } from '@/pages/stock/components';
 import { useApi } from '@/hooks/useApi';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Alert, Badge, PageHeader } from '@/components/ui/Feedback';
@@ -15,9 +20,28 @@ type Tab = 'items' | 'packing' | 'dispatches' | 'materials' | 'comments' | 'docu
 
 export default function OrderDetailsPage() {
     const { id } = useParams();
-    const { data, loading, error } = useApi<{ data: OrderDetails }>(`/orders/${id}`);
+    const { data, loading, error, reload } = useApi<{ data: OrderDetails }>(`/orders/${id}`);
     const [tab, setTab] = useState<Tab>('items');
+    const [pendingStatus, setPendingStatus] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    const toast = useToast();
+    const navigate = useNavigate();
     const o = data?.data;
+
+    const changeStatus = async () => {
+        if (!pendingStatus || !o) return;
+        setBusy(true);
+        try {
+            const { data: res } = await api.patch<{ message: string }>(`/orders/${o.id}/status`, { status: pendingStatus });
+            toast.success(res.message);
+            reload();
+        } catch (err) {
+            toast.error(errorMessage(err));
+        } finally {
+            setBusy(false);
+            setPendingStatus(null);
+        }
+    };
 
     if (error) return <Alert tone="danger">{error}</Alert>;
     if (loading && !o) return <LoadingBlock />;
@@ -43,7 +67,32 @@ export default function OrderDetailsPage() {
                     <Badge tone={o.order_type === 'Export' ? 'info' : 'neutral'}>{o.order_type}</Badge>
                     {o.sales_company && <span>{o.sales_company.name}</span>}
                     {o.is_imported && <Badge>Imported from OrderFlow</Badge>}
-                </span>} />
+                </span>}
+                actions={<div className="flex flex-wrap gap-2">
+                    {o.can.production && o.status === 'Released' && <Button icon={<CheckCircle2 className="h-4 w-4" />} onClick={() => setPendingStatus('In Production')}>Accept order</Button>}
+                    {o.can.production && ['In Production', 'Partially Dispatched', 'Delayed', 'In Process', 'Pending'].includes(o.status) && (
+                        <Button variant="secondary" icon={<PackageCheck className="h-4 w-4" />} onClick={() => setPendingStatus('Ready for Dispatch')}>Mark ready for dispatch</Button>
+                    )}
+                    {o.can.update && (
+                        <select aria-label="Change status" value="" onChange={(e) => e.target.value && setPendingStatus(e.target.value)}
+                            className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm">
+                            <option value="">Change status…</option>
+                            {['Released', 'Hold', 'Cancelled'].filter((st) => st !== o.status).map((st) => <option key={st} value={st}>{st}</option>)}
+                        </select>
+                    )}
+                    {o.can.update && <ButtonLink to={`/orders/${o.id}/edit`} variant="secondary" icon={<Pencil className="h-4 w-4" />}>Edit</ButtonLink>}
+                    {o.can.delete && <DeleteButton asButton url={`/orders/${o.id}`} label={o.order_no} onDeleted={() => navigate('/orders')}
+                        message={<>Delete order <strong>{o.order_no}</strong>? This is only possible while it has no dispatches or raw material requests; otherwise cancel it.</>} />}
+                </div>} />
+            {pendingStatus && (
+                <ConfirmDialog open loading={busy} tone={pendingStatus === 'Cancelled' || pendingStatus === 'Hold' ? 'danger' : 'primary'}
+                    title={pendingStatus === 'In Production' && o.status === 'Released' ? 'Accept order' : `Change status to ${pendingStatus}`}
+                    confirmLabel={pendingStatus === 'In Production' && o.status === 'Released' ? 'Accept' : 'Change status'}
+                    onCancel={() => setPendingStatus(null)} onConfirm={changeStatus}
+                    message={pendingStatus === 'In Production' && o.status === 'Released'
+                        ? <>Accept <strong>{o.order_no}</strong> and start production?</>
+                        : <>Change <strong>{o.order_no}</strong> from {o.status} to <strong>{pendingStatus}</strong>?</>} />
+            )}
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <Card className="lg:col-span-2">
@@ -93,7 +142,7 @@ export default function OrderDetailsPage() {
                     {tab === 'packing' && <PackingListView order={o} lineByKey={lineByKey} />}
                     {tab === 'dispatches' && (o.dispatches?.length ? <div className="space-y-3">{o.dispatches.map((d) => <DispatchCard key={d.id} dispatch={d} />)}</div> : <Empty>No dispatches yet.</Empty>)}
                     {tab === 'materials' && (o.raw_material_requests?.length ? <div className="space-y-3">{o.raw_material_requests.map((r) => <RawMaterialCard key={r.id} request={r} />)}</div> : <Empty>No raw material requests.</Empty>)}
-                    {tab === 'comments' && <Comments order={o} />}
+                    {tab === 'comments' && <Comments order={o} onAdded={reload} />}
                     {tab === 'documents' && (o.documents.length ? (
                         <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
                             {o.documents.map((d) => (
@@ -227,12 +276,43 @@ function PackingListView({ order, lineByKey }: { order: OrderDetails; lineByKey:
     );
 }
 
-function Comments({ order }: { order: OrderDetails }) {
-    if (!order.comments.length) return <Empty>No comments yet.</Empty>;
+function Comments({ order, onAdded }: { order: OrderDetails; onAdded: () => void }) {
+    const toast = useToast();
+    const [text, setText] = useState('');
+    const [sending, setSending] = useState(false);
+    const send = async () => {
+        if (!text.trim()) return;
+        setSending(true);
+        try {
+            await api.post(`/orders/${order.id}/comments`, { message: text });
+            setText('');
+            onAdded();
+        } catch (err) {
+            toast.error(errorMessage(err));
+        } finally {
+            setSending(false);
+        }
+    };
+    return (
+        <div className="space-y-4">
+            {order.comments.length ? <CommentList order={order} /> : <Empty>No comments yet.</Empty>}
+            {order.can.comment && (
+                <div className="flex items-end gap-2 border-t border-slate-200 pt-4">
+                    <textarea aria-label="New comment" value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={2000}
+                        placeholder={order.can.update ? 'Message to the factory…' : 'Message to the office…'}
+                        className="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100" />
+                    <Button icon={<Send className="h-4 w-4" />} loading={sending} disabled={!text.trim()} onClick={send}>Send</Button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function CommentList({ order }: { order: OrderDetails }) {
     return (
         <ul className="space-y-3">
             {order.comments.map((c) => {
-                const fromFactory = c.user_role === 'factory_manager' || c.thread === 'factory_to_admin';
+                const fromFactory = c.thread === 'factory_to_admin';
                 return (
                     <li key={c.id} className={cx('max-w-xl rounded-lg px-3 py-2 text-sm', fromFactory ? 'bg-amber-50' : 'ml-auto bg-brand-50')}>
                         <div className="mb-0.5 flex items-center justify-between gap-3 text-xs text-slate-500">
