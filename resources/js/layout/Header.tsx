@@ -3,9 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ChevronDown, KeyRound, LogOut, Menu, UserCircle } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { initials } from '@/lib/format';
+import { NotificationBell } from './NotificationBell';
 
 export function Header({ onMenu }: { onMenu: () => void }) {
-    const { user, logout } = useAuth();
+    const { user, logout, can } = useAuth();
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
@@ -43,7 +44,8 @@ export function Header({ onMenu }: { onMenu: () => void }) {
                 <span className="truncate text-sm font-semibold text-slate-900">{user.company?.name}</span>
             </div>
 
-            <div className="ml-auto" ref={menuRef}>
+            <div className="ml-auto flex items-center gap-1" ref={menuRef}>
+                {can('orders.view') && <NotificationBell />}
                 <div className="relative">
                     <button
                         type="button"

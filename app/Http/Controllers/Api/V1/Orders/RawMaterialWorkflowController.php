@@ -8,6 +8,7 @@ use App\Models\Orders\RawMaterialOrder;
 use App\Models\Orders\RawMaterialRequest;
 use App\Models\Stock\Vendor;
 use App\Models\User;
+use App\Services\Orders\OrderNotifier;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -79,6 +80,8 @@ class RawMaterialWorkflowController extends Controller
             }
         }
 
+        OrderNotifier::send($order, $user, 'raw_material', "raised raw material request {$rmr->number()}: ".RawMaterialRequest::describeEntries($entries), 'materials', 'high');
+
         return $this->respond($rmr, "Raw material request {$rmr->number()} raised.", 201);
     }
 
@@ -101,6 +104,10 @@ class RawMaterialWorkflowController extends Controller
             return $rmr;
         });
 
+        if ($rmr->wasChanged()) {
+            $this->notify($rmr, $user, "changed raw material request {$rmr->number()}");
+        }
+
         return $this->respond($rmr, 'Request saved.');
     }
 
@@ -116,6 +123,8 @@ class RawMaterialWorkflowController extends Controller
 
             return $rmr;
         });
+
+        $this->notify($rmr, $user, "cancelled raw material request {$rmr->number()}".($reason ? ": {$reason}" : ''), 'high');
 
         return $this->respond($rmr, 'Request cancelled.');
     }
@@ -169,6 +178,11 @@ class RawMaterialWorkflowController extends Controller
 
             return [$rmr, $existing ? 'Ordering details updated.' : "{$rmr->number()} marked as ordered."];
         });
+
+        if ($message !== 'Nothing changed.') {
+            $arrival = $this->date($rmr->purchase()->value('expected_arrival_date'));
+            $this->notify($rmr, $user, str_contains($message, 'marked as ordered') ? "marked raw material request {$rmr->number()} as ordered (expected arrival {$arrival})" : "updated ordering details of {$rmr->number()} (expected arrival {$arrival})", str_contains($message, 'marked') ? 'high' : 'medium');
+        }
 
         return $this->respond($rmr, $message);
     }
@@ -256,6 +270,11 @@ class RawMaterialWorkflowController extends Controller
     private function respond(RawMaterialRequest $rmr, string $message, int $status = 200): JsonResponse
     {
         return response()->json(['data' => RawMaterialRequestController::rowFor($rmr->fresh(['order', 'purchase', 'events']), true), 'message' => $message], $status);
+    }
+
+    private function notify(RawMaterialRequest $rmr, User $actor, string $text, string $priority = 'medium'): void
+    {
+        OrderNotifier::send($rmr->order()->first(), $actor, 'raw_material', $text, 'materials', $priority);
     }
 
     private function ensureCompany(?Order $order): void

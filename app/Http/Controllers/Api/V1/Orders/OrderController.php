@@ -15,6 +15,7 @@ use App\Models\Orders\RawMaterialRequest;
 use App\Models\Sales\SalesCompany;
 use App\Models\Stock\Sku;
 use App\Services\ActivityLogger;
+use App\Services\Orders\OrderNotifier;
 use App\Services\Orders\OrderNumber;
 use App\Services\Orders\OrderWriter;
 use App\Support\Csv;
@@ -69,6 +70,7 @@ class OrderController extends Controller
     {
         $order = $this->writer->create($request);
         $this->activity->log('order.created', $order, ['order_no' => $order->order_no, 'items' => $order->items()->count()], "Released order {$order->order_no}");
+        OrderNotifier::send($order, $request->user(), 'new_order', 'released new order :order', 'items', 'high');
 
         return response()->json(['data' => ['id' => $order->id, 'order_no' => $order->order_no], 'message' => "Order {$order->order_no} created."], 201);
     }
@@ -78,6 +80,7 @@ class OrderController extends Controller
         $this->ensureCompany($order);
         $order = $this->writer->update($request, $order);
         $this->activity->log('order.updated', $order, ['order_no' => $order->order_no], "Updated order {$order->order_no}");
+        OrderNotifier::send($order, $request->user(), 'order_update', 'updated the order details', 'items');
 
         return response()->json(['data' => ['id' => $order->id, 'order_no' => $order->order_no], 'message' => 'Order saved.']);
     }
@@ -122,6 +125,7 @@ class OrderController extends Controller
         if ($from !== $status) {
             $verb = $from === 'Released' && $status === 'In Production' ? 'Accepted order' : 'Changed status of order';
             $this->activity->log('order.status-changed', $order, ['from' => $from, 'to' => $status], "{$verb} {$order->order_no}: {$from} → {$status}");
+            OrderNotifier::send($order, $user, 'status_change', $from === 'Released' && $status === 'In Production' ? 'accepted the order (status: In Production)' : "changed status to {$status}", 'items', 'high');
         }
 
         return response()->json(['data' => ['status' => $status], 'message' => $from === 'Released' && $status === 'In Production'
@@ -141,6 +145,8 @@ class OrderController extends Controller
             'user_id' => $user->id, 'user_name' => $user->full_name, 'user_role' => $office ? 'office' : 'factory',
             'thread' => $office ? 'admin_to_factory' : 'factory_to_admin', 'message' => $message,
         ]);
+
+        OrderNotifier::send($order, $user, 'comment', 'commented: "'.mb_strimwidth($message, 0, 60, '…').'"', 'comments');
 
         return response()->json(['data' => $comment->only(['id', 'user_name', 'user_role', 'thread', 'message']) + ['created_at' => $comment->created_at?->toIso8601String()],
             'message' => 'Comment added.'], 201);

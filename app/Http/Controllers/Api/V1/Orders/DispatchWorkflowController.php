@@ -8,6 +8,7 @@ use App\Models\Orders\Order;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Orders\DispatchLedger;
+use App\Services\Orders\OrderNotifier;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -88,6 +89,8 @@ class DispatchWorkflowController extends Controller
         }
         $this->activity->log('dispatch.submitted', $dispatch, ['order_no' => $order->order_no], "Submitted dispatch #{$dispatch->dispatch_no} for order {$order->order_no}");
 
+        $this->notify($dispatch, $request->user(), 'submitted dispatch #'.$dispatch->dispatch_no.' for approval ('.$dispatch->itemSummary().')', 'high');
+
         return $this->respond($dispatch, 'Dispatch submitted for approval.', 201);
     }
 
@@ -115,6 +118,8 @@ class DispatchWorkflowController extends Controller
             return $dispatch;
         });
 
+        $this->notify($dispatch, $user, "corrected and resubmitted dispatch #{$dispatch->dispatch_no}", 'high');
+
         return $this->respond($dispatch, 'Dispatch resubmitted for approval.');
     }
 
@@ -129,6 +134,8 @@ class DispatchWorkflowController extends Controller
 
             return $dispatch;
         });
+
+        $this->notify($dispatch, $request->user(), "withdrew dispatch #{$dispatch->dispatch_no}");
 
         return $this->respond($dispatch, 'Dispatch withdrawn.');
     }
@@ -168,6 +175,8 @@ class DispatchWorkflowController extends Controller
         $order = $dispatch->order()->first();
         $this->activity->log('dispatch.approved', $dispatch, ['order_no' => $order->order_no], "Approved dispatch #{$dispatch->dispatch_no} of order {$order->order_no}");
 
+        $this->notify($dispatch, $user, "approved dispatch #{$dispatch->dispatch_no} (LR {$dispatch->lr_number}); order is now {$order->status}", 'high');
+
         return $this->respond($dispatch, "Dispatch approved. Order is now {$order->status}.");
     }
 
@@ -187,6 +196,8 @@ class DispatchWorkflowController extends Controller
 
             return $dispatch;
         });
+
+        $this->notify($dispatch, $request->user(), "returned dispatch #{$dispatch->dispatch_no} for correction: {$reason}", 'high');
 
         return $this->respond($dispatch, 'Dispatch returned to the factory.');
     }
@@ -220,6 +231,10 @@ class DispatchWorkflowController extends Controller
             return [$dispatch, $changes];
         });
 
+        if ($changes) {
+            $this->notify($dispatch, $user, "updated dispatch #{$dispatch->dispatch_no}: ".implode('; ', $changes));
+        }
+
         return $this->respond($dispatch, $changes ? 'Dispatch details saved.' : 'Nothing changed.');
     }
 
@@ -242,6 +257,8 @@ class DispatchWorkflowController extends Controller
 
             return $dispatch;
         });
+
+        $this->notify($dispatch, $request->user(), "recorded delivery of dispatch #{$dispatch->dispatch_no} on {$this->date($dispatch->delivered_date)}");
 
         return $this->respond($dispatch, 'Delivery recorded.');
     }
@@ -436,6 +453,11 @@ class DispatchWorkflowController extends Controller
     private function respond(Dispatch $dispatch, string $message, int $status = 200): JsonResponse
     {
         return response()->json(['data' => DispatchController::rowFor($dispatch->fresh(['items', 'events', 'order']), true), 'message' => $message], $status);
+    }
+
+    private function notify(Dispatch $dispatch, User $actor, string $text, string $priority = 'medium'): void
+    {
+        OrderNotifier::send($dispatch->order()->first(), $actor, 'dispatch', $text, 'dispatches', $priority);
     }
 
     private function ensureCompany(?Order $order): void

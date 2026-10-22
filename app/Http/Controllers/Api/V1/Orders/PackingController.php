@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Orders;
 use App\Http\Controllers\Controller;
 use App\Models\Orders\Order;
 use App\Services\ActivityLogger;
+use App\Services\Orders\OrderNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -85,6 +86,7 @@ class PackingController extends Controller
         [$order, $lotNumber, $count] = $result;
         $where = $lotNumber ? " (Lot {$lotNumber})" : '';
         $this->activity->log('order.packing-saved', $order, ['lot' => $lotNumber, 'boxes' => $count], "Saved packing list of order {$order->order_no}{$where}");
+        OrderNotifier::send($order, $request->user(), 'packing', 'updated the packing list'.($lotNumber ? " for Lot {$lotNumber}" : ''), 'packing');
 
         return response()->json(['message' => "Packing list saved{$where}.", 'data' => ['updated_at' => now()->toIso8601String()]]);
     }

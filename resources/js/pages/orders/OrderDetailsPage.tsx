@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Boxes, CheckCircle2, FileText, MessageSquare, Package, PackageCheck, Pencil, Send, Truck } from 'lucide-react';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Modal';
@@ -24,7 +24,10 @@ type Tab = 'items' | 'packing' | 'dispatches' | 'materials' | 'comments' | 'docu
 export default function OrderDetailsPage() {
     const { id } = useParams();
     const { data, loading, error, reload } = useApi<{ data: OrderDetails }>(`/orders/${id}`);
-    const [tab, setTab] = useState<Tab>('items');
+    const [params] = useSearchParams();
+    const tabFromUrl = (['items', 'packing', 'dispatches', 'materials', 'comments', 'documents'] as const).find((t) => t === params.get('tab'));
+    const [tab, setTab] = useState<Tab>(tabFromUrl ?? 'items');
+    useEffect(() => { if (tabFromUrl) setTab(tabFromUrl); }, [tabFromUrl, id]);
     const [pendingStatus, setPendingStatus] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [requesting, setRequesting] = useState(false);

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\Orders\DispatchController;
 use App\Http\Controllers\Api\V1\Orders\DispatchWorkflowController;
+use App\Http\Controllers\Api\V1\Orders\NotificationController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
 use App\Http\Controllers\Api\V1\Orders\OrderDocumentController;
 use App\Http\Controllers\Api\V1\Orders\OrderReportController;
@@ -70,3 +71,6 @@ Route::controller(OrderDocumentController::class)->whereNumber(['order', 'docume
     Route::get('order-documents/{document}/download', 'download');
     Route::delete('order-documents/{document}', 'destroy');
 });
+
+Route::get('order-notifications', [NotificationController::class, 'index'])->middleware('permission:orders.view');
+Route::post('order-notifications/read', [NotificationController::class, 'markRead'])->middleware('permission:orders.view');
