@@ -1,5 +1,9 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CheckCircle2, Pencil, RotateCcw, Truck, Undo2, XCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/Feedback';
+import { Button } from '@/components/ui/Button';
+import { DispatchDocumentsDialog, DispatchReasonDialog, DispatchSubmitDialog } from './DispatchDialogs';
 import { formatDate, formatDateTime, formatNumber, statusTone, type Dispatch, type RawMaterialRequest, type TimelineEvent } from './types';
 
 function Timeline({ events }: { events?: TimelineEvent[] }) {
@@ -21,7 +25,19 @@ function Row({ label, value }: { label: string; value?: string | null }) {
     return <div><dt className="text-xs text-slate-500">{label}</dt><dd className="text-slate-900">{value}</dd></div>;
 }
 
-export function DispatchCard({ dispatch: d, showOrder = false }: { dispatch: Dispatch; showOrder?: boolean }) {
+type DispatchAction = 'approve' | 'edit' | 'reject' | 'deliver' | 'withdraw' | 'resubmit';
+
+export function DispatchCard({ dispatch: d, showOrder = false, can, onChanged }: {
+    dispatch: Dispatch; showOrder?: boolean; can?: { create?: boolean; approve?: boolean }; onChanged?: () => void;
+}) {
+    const [action, setAction] = useState<DispatchAction | null>(null);
+    const done = () => { setAction(null); onChanged?.(); };
+    const actions: { key: DispatchAction; label: string; icon: JSX.Element; variant?: 'primary' | 'secondary' | 'ghost' }[] = [];
+    if (can?.approve && d.status === 'Pending Approval') actions.push({ key: 'approve', label: 'Approve', icon: <CheckCircle2 className="h-4 w-4" />, variant: 'primary' }, { key: 'reject', label: 'Return to factory', icon: <XCircle className="h-4 w-4" /> });
+    if (can?.approve && d.status === 'Approved') actions.push({ key: 'deliver', label: 'Record delivery', icon: <Truck className="h-4 w-4" /> });
+    if (can?.approve && (d.status === 'Approved' || d.status === 'Delivered') && !d.is_legacy) actions.push({ key: 'edit', label: 'Edit details', icon: <Pencil className="h-4 w-4" /> });
+    if (can?.create && d.status === 'Rejected') actions.push({ key: 'resubmit', label: 'Correct and resubmit', icon: <RotateCcw className="h-4 w-4" />, variant: 'primary' });
+    if (can?.create && (d.status === 'Pending Approval' || d.status === 'Rejected')) actions.push({ key: 'withdraw', label: 'Withdraw', icon: <Undo2 className="h-4 w-4" />, variant: 'ghost' });
     const doc = d.document_type ? [d.document_type, d.document_number, d.document_date ? formatDate(d.document_date) : null, d.other_document_description].filter(Boolean).join(' · ') : null;
     return (
         <div className="rounded-md border border-slate-200 p-3">
@@ -53,6 +69,14 @@ export function DispatchCard({ dispatch: d, showOrder = false }: { dispatch: Dis
                 ))}
             </ul>
             <Timeline events={d.events} />
+            {actions.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                    {actions.map((a) => <Button key={a.key} size="sm" variant={a.variant ?? 'secondary'} icon={a.icon} onClick={() => setAction(a.key)}>{a.label}</Button>)}
+                </div>
+            )}
+            {(action === 'approve' || action === 'edit') && <DispatchDocumentsDialog dispatch={d} mode={action} onClose={() => setAction(null)} onSaved={done} />}
+            {(action === 'reject' || action === 'withdraw' || action === 'deliver') && <DispatchReasonDialog dispatch={d} action={action} onClose={() => setAction(null)} onSaved={done} />}
+            {action === 'resubmit' && d.order && <DispatchSubmitDialog orderId={d.order.id} dispatch={d} onClose={() => setAction(null)} onSaved={done} />}
         </div>
     );
 }

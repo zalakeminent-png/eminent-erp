@@ -91,7 +91,7 @@ export interface Dispatch {
     lr_number: string | null;
     lr_date: string | null;
     delivered_date: string | null;
-    items: { id: number; line_key: string; lot_number: number | null; product_code: string; description: string | null; unit: string | null; quantity: string }[];
+    items: { id: number; line_key: string; lot_key: string | null; lot_number: number | null; product_code: string; description: string | null; unit: string | null; quantity: string }[];
     events?: TimelineEvent[];
 }
 
@@ -118,7 +118,7 @@ export interface OrderDetails extends OrderSummary {
     customer: { id: number; name: string; type: string; gstin: string | null; state: string | null; country: string | null; address: string | null } | null;
     customer_id: number | null;
     factory_id: number | null;
-    can: { update: boolean; production: boolean; delete: boolean; comment: boolean };
+    can: { update: boolean; production: boolean; delete: boolean; comment: boolean; dispatch_create?: boolean; dispatch_approve?: boolean };
     sales_company: (SalesCompanyRef & { gstin: string | null; address: string | null; email: string | null; phone: string | null; logo_url: string | null }) | null;
     bill_to: string | null;
     ship_to: string | null;

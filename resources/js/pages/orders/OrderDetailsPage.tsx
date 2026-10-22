@@ -14,6 +14,7 @@ import { LoadingBlock } from '@/components/ui/Spinner';
 import { cx } from '@/lib/format';
 import { formatBytes } from '@/pages/sales/types';
 import { DispatchCard, RawMaterialCard } from './components';
+import { DispatchSubmitDialog } from './DispatchDialogs';
 import { formatDate, formatDateTime, formatNumber, statusTone, type OrderDetails, type OrderItem } from './types';
 
 type Tab = 'items' | 'packing' | 'dispatches' | 'materials' | 'comments' | 'documents';
@@ -23,6 +24,7 @@ export default function OrderDetailsPage() {
     const { data, loading, error, reload } = useApi<{ data: OrderDetails }>(`/orders/${id}`);
     const [tab, setTab] = useState<Tab>('items');
     const [pendingStatus, setPendingStatus] = useState<string | null>(null);
+    const [submitting, setSubmitting] = useState(false);
     const [busy, setBusy] = useState(false);
     const toast = useToast();
     const navigate = useNavigate();
@@ -48,6 +50,7 @@ export default function OrderDetailsPage() {
     if (!o) return null;
 
     const lineByKey = new Map(o.items.map((i) => [i.line_key, i]));
+    const canSubmitDispatch = Boolean(o.can.dispatch_create) && !['Released', 'Hold', 'Cancelled', 'Fully Dispatched', 'Completed'].includes(o.status);
     const tabs: { key: Tab; label: string; icon: ReactNode; count?: number; hidden?: boolean }[] = [
         { key: 'items', label: 'Items & lots', icon: <Package className="h-4 w-4" />, count: o.items.length },
         { key: 'packing', label: 'Packing list', icon: <Boxes className="h-4 w-4" />, count: o.packing_list?.boxes?.length ?? 0 },
@@ -84,6 +87,7 @@ export default function OrderDetailsPage() {
                     {o.can.delete && <DeleteButton asButton url={`/orders/${o.id}`} label={o.order_no} onDeleted={() => navigate('/orders')}
                         message={<>Delete order <strong>{o.order_no}</strong>? This is only possible while it has no dispatches or raw material requests; otherwise cancel it.</>} />}
                 </div>} />
+            {submitting && <DispatchSubmitDialog orderId={o.id} onClose={() => setSubmitting(false)} onSaved={() => { setSubmitting(false); setTab('dispatches'); reload(); }} />}
             {pendingStatus && (
                 <ConfirmDialog open loading={busy} tone={pendingStatus === 'Cancelled' || pendingStatus === 'Hold' ? 'danger' : 'primary'}
                     title={pendingStatus === 'In Production' && o.status === 'Released' ? 'Accept order' : `Change status to ${pendingStatus}`}
@@ -140,7 +144,16 @@ export default function OrderDetailsPage() {
                 <div className="p-4">
                     {tab === 'items' && <ItemsAndLots order={o} />}
                     {tab === 'packing' && <PackingListView order={o} lineByKey={lineByKey} />}
-                    {tab === 'dispatches' && (o.dispatches?.length ? <div className="space-y-3">{o.dispatches.map((d) => <DispatchCard key={d.id} dispatch={d} />)}</div> : <Empty>No dispatches yet.</Empty>)}
+                    {tab === 'dispatches' && (
+                        <div className="space-y-3">
+                            {canSubmitDispatch && (
+                                <div className="flex justify-end"><Button icon={<Truck className="h-4 w-4" />} onClick={() => setSubmitting(true)}>Submit dispatch</Button></div>
+                            )}
+                            {o.dispatches?.length
+                                ? o.dispatches.map((d) => <DispatchCard key={d.id} dispatch={d} can={{ create: o.can.dispatch_create, approve: o.can.dispatch_approve }} onChanged={reload} />)
+                                : <Empty>No dispatches yet.</Empty>}
+                        </div>
+                    )}
                     {tab === 'materials' && (o.raw_material_requests?.length ? <div className="space-y-3">{o.raw_material_requests.map((r) => <RawMaterialCard key={r.id} request={r} />)}</div> : <Empty>No raw material requests.</Empty>)}
                     {tab === 'comments' && <Comments order={o} onAdded={reload} />}
                     {tab === 'documents' && (o.documents.length ? (

@@ -47,7 +47,7 @@ class DispatchController extends Controller
             'document_type' => $d->document_type, 'document_number' => $d->document_number, 'document_date' => $date($d->document_date),
             'other_document_description' => $d->other_document_description, 'eway_bill_no' => $d->eway_bill_no, 'lr_number' => $d->lr_number, 'lr_date' => $date($d->lr_date),
             'delivered_date' => $date($d->delivered_date),
-            'items' => $d->items->map(fn (DispatchItem $i) => $i->only(['id', 'line_key', 'lot_number', 'product_code', 'description', 'unit', 'quantity'])),
+            'items' => $d->items->map(fn (DispatchItem $i) => $i->only(['id', 'line_key', 'lot_key', 'lot_number', 'product_code', 'description', 'unit', 'quantity'])),
         ];
         if ($withEvents) {
             $row['events'] = $d->events->map(fn (DispatchEvent $e) => $e->only(['id', 'action', 'description', 'actor_name', 'actor_role']) + ['created_at' => $e->created_at?->toIso8601String()]);

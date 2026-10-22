@@ -204,6 +204,8 @@ class OrderController extends Controller
         $order->load(['salesCompany:id,name,prefix,gstin,address,email,phone,logo_path', 'customer:id,name,type,gstin,state,country', 'items.sku:id,sku,product_name,image_path',
             'comments', 'documents', 'dispatches.items', 'dispatches.events', 'rawMaterialRequests.purchase', 'rawMaterialRequests.events']);
         $user = $request->user();
+        $order->dispatches->each->setRelation('order', $order);
+        $order->rawMaterialRequests->each->setRelation('order', $order);
 
         return response()->json(['data' => self::summary($order) + [
             'released_at' => $order->released_at?->toIso8601String(),
@@ -213,6 +215,7 @@ class OrderController extends Controller
             'can' => [
                 'update' => $user->can('orders.update'), 'production' => $user->can('orders.production'), 'delete' => $user->can('orders.delete'),
                 'comment' => $user->can('orders.update') || $user->can('orders.production'),
+                'dispatch_create' => $user->can('dispatch.create'), 'dispatch_approve' => $user->can('dispatch.approve'),
             ],
             'sales_company' => $order->salesCompany ? $order->salesCompany->only(['id', 'name', 'prefix', 'gstin', 'address', 'email', 'phone']) + ['logo_url' => $order->salesCompany->logoUrl()] : null,
             'bill_to' => $order->bill_to, 'ship_to' => $order->ship_to, 'po_date' => $order->po_date?->toDateString(), 'pi_date' => $order->pi_date?->toDateString(),
