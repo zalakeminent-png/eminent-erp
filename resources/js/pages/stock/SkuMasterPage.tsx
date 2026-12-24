@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, Package, Pencil, Plus, Power, Upload } from 'lucide-react';
+import { ClipboardCheck, Eye, Package, Pencil, Plus, Power, Upload } from 'lucide-react';
 import type { SalesCompanyRef } from '@/pages/sales/types';
 import { SkuMedia } from './SkuMedia';
+import { SkuChangeRequestsDialog, usePendingSkuRequests } from './SkuChangeRequests';
 import { useAuth } from '@/auth/AuthContext';
 import { useApi, useDebouncedValue } from '@/hooks/useApi';
 import { Card } from '@/components/ui/Card';
@@ -37,6 +38,10 @@ export default function SkuMasterPage() {
     const [viewing, setViewing] = useState<Sku | null>(null);
     const [statusTarget, setStatusTarget] = useState<Sku | null>(null);
     const [importing, setImporting] = useState(false);
+    const [requestsOpen, setRequestsOpen] = useState(false);
+    const pending = usePendingSkuRequests();
+    const pendingCount = pending.data?.pending_count ?? 0;
+    const canEdit = can('skus.update') || can('skus.propose');
     const [busy, setBusy] = useState(false);
 
     const changeStatus = async () => {
@@ -61,7 +66,12 @@ export default function SkuMasterPage() {
                     <HeaderActions>
                         {can('skus.export') && <ExportButton url="/skus" params={params} name="sku-master" />}
                         {can('skus.import') && <Button variant="secondary" icon={<Upload className="h-4 w-4" />} onClick={() => setImporting(true)}>Import</Button>}
-                        {can('skus.create') && <Button icon={<Plus className="h-4 w-4" />} onClick={() => setEditing('new')}>Add SKU</Button>}
+                        {(can('skus.approve') || can('skus.propose')) && (
+                            <Button variant="secondary" icon={<ClipboardCheck className="h-4 w-4" />} onClick={() => setRequestsOpen(true)}>
+                                {can('skus.approve') ? 'Change requests' : 'My requests'}{pendingCount > 0 ? ` (${pendingCount})` : ''}
+                            </Button>
+                        )}
+                        {(can('skus.create') || can('skus.propose')) && <Button icon={<Plus className="h-4 w-4" />} onClick={() => setEditing('new')}>Add SKU</Button>}
                     </HeaderActions>
                 } />
             <Card>
@@ -124,7 +134,7 @@ export default function SkuMasterPage() {
                                         <Td><StatusBadge active={s.is_active} /></Td>
                                         <Td className="whitespace-nowrap text-right">
                                             <Button variant="ghost" size="sm" aria-label={`View ${s.sku}`} icon={<Eye className="h-4 w-4" />} onClick={() => setViewing(s)} />
-                                            {can('skus.update') && <Button variant="ghost" size="sm" aria-label={`Edit ${s.sku}`} icon={<Pencil className="h-4 w-4" />} onClick={() => setEditing(s)} />}
+                                            {canEdit && <Button variant="ghost" size="sm" aria-label={`Edit ${s.sku}`} icon={<Pencil className="h-4 w-4" />} onClick={() => setEditing(s)} />}
                                             {can('skus.delete') && (
                                                 <DeleteButton url={`/skus/${s.id}`} label={s.sku} onDeleted={reload}
                                                     message={<>Permanently delete <strong>{s.sku}</strong> ({s.product_name}) and its vendor mappings? This is only possible while no stock entry uses the SKU; otherwise deactivate it.</>} />
@@ -144,7 +154,8 @@ export default function SkuMasterPage() {
             </Card>
 
             {editing && <SkuForm sku={editing === 'new' ? null : editing} companies={companies.data?.data ?? []} categories={data?.filters.categories ?? []} materials={data?.filters.materials ?? []}
-                onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+                onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); pending.reload(); }} />}
+            {requestsOpen && <SkuChangeRequestsDialog onClose={() => setRequestsOpen(false)} onChanged={() => { reload(); pending.reload(); }} />}
             {viewing && <SkuDetails sku={viewing} onClose={() => setViewing(null)} onChanged={reload} />}
             {importing && <ImportDialog title="Import SKUs" endpoint="/skus/import" templateUrl="/skus/template"
                 columns="SKU*, Product Name*, Category, Material, Size, Unit, Reorder Level" onClose={() => setImporting(false)} onImported={reload} />}
@@ -164,6 +175,8 @@ const MATERIALS = ['SS 304', 'SS 316', 'MS', 'Hot Dipped Galvanized', 'Polyureth
 
 function SkuForm({ sku, companies, categories, materials, onClose, onSaved }: { sku: Sku | null; companies: SalesCompanyRef[]; categories: string[]; materials: string[]; onClose: () => void; onSaved: () => void }) {
     const toast = useToast();
+    const { can } = useAuth();
+    const needsApproval = !can(sku ? 'skus.update' : 'skus.create');
     const [form, setForm] = useState({
         sku: sku?.sku ?? '', product_name: sku?.product_name ?? '', category: sku?.category ?? '', material: sku?.material ?? '',
         size: sku?.size ?? '', unit: sku?.unit ?? '', reorder_level: sku?.reorder_level ?? '',
@@ -199,8 +212,9 @@ function SkuForm({ sku, companies, categories, materials, onClose, onSaved }: { 
 
     return (
         <Modal open size="lg" title={sku ? `Edit ${sku.sku}` : 'Add SKU'} onClose={onClose}
-            footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={saving} onClick={() => submit()}>{sku ? 'Save changes' : 'Create SKU'}</Button></>}>
+            footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={saving} onClick={() => submit()}>{needsApproval ? 'Submit for approval' : sku ? 'Save changes' : 'Create SKU'}</Button></>}>
             <form onSubmit={submit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {needsApproval && <Alert className="sm:col-span-2">Your change will be sent to an admin. The SKU stays as it is until it is approved.</Alert>}
                 <TextInput label="SKU" required value={form.sku} onChange={(e) => set('sku', e.target.value)} error={errors.sku} maxLength={60} hint="Unique code, e.g. ET-WTS001-316." autoFocus />
                 <TextInput label="Category" value={form.category} onChange={(e) => set('category', e.target.value)} error={errors.category} list="sku-categories" placeholder="e.g. Stud" />
                 <div className="sm:col-span-2">

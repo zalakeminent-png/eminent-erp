@@ -20,6 +20,12 @@ class StockSeeder extends Seeder
 
     public const ROLE_GRANTS_MARKER = 'stock.default-role-permissions';
 
+    /** Grants added after the first release, each applied once on existing installs (marker => grants). */
+    public const ROLE_PERMISSION_UPGRADES = [
+        // Factory Manager and Store Keeper propose SKU changes; an admin approves them.
+        'stock.default-role-permissions.v2' => ['Factory Manager' => ['skus.propose'], 'Store Keeper' => ['skus.propose']],
+    ];
+
     public const DEFAULT_ROLE_PERMISSIONS = [
         'Factory Manager' => [
             'stock-overview.view', 'stock-overview.export', 'opening-stock.view', 'opening-stock.post', 'opening-stock.reverse',
@@ -53,6 +59,15 @@ class StockSeeder extends Seeder
                     Role::query()->where('name', $roleName)->where('guard_name', PermissionCatalog::GUARD)->first()?->givePermissionTo($granted);
                 }
                 DB::table('seed_markers')->insert(['key' => self::ROLE_GRANTS_MARKER, 'applied_at' => now()]);
+            }
+            foreach (self::ROLE_PERMISSION_UPGRADES as $marker => $grants) {
+                if (DB::table('seed_markers')->where('key', $marker)->exists()) {
+                    continue;
+                }
+                foreach ($grants as $roleName => $granted) {
+                    Role::query()->where('name', $roleName)->where('guard_name', PermissionCatalog::GUARD)->first()?->givePermissionTo($granted);
+                }
+                DB::table('seed_markers')->insert(['key' => $marker, 'applied_at' => now()]);
             }
         });
 

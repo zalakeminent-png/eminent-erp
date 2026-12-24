@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Stock\SkuChangeRequestController;
 use App\Http\Controllers\Api\V1\Stock\SkuController;
 use App\Http\Controllers\Api\V1\Stock\SkuMediaController;
 use App\Http\Controllers\Api\V1\Stock\StockDocumentController;
@@ -24,14 +25,21 @@ Route::controller(StockOverviewController::class)->prefix('stock')->group(functi
     Route::get('lookups', 'lookups')->middleware($anyStock);
 });
 
+Route::controller(SkuChangeRequestController::class)->prefix('sku-change-requests')->whereNumber('changeRequest')->group(function () {
+    Route::get('/', 'index')->middleware('permission:skus.approve|skus.propose');
+    Route::post('{changeRequest}/approve', 'approve')->middleware('permission:skus.approve');
+    Route::post('{changeRequest}/reject', 'reject')->middleware('permission:skus.approve');
+    Route::post('{changeRequest}/cancel', 'cancel')->middleware('permission:skus.propose');
+});
+
 Route::controller(SkuController::class)->prefix('skus')->group(function () use ($anyStock) {
     Route::get('options', 'options')->middleware($anyStock.'|vendor-skus.view|orders.create|orders.update');
     Route::get('template', 'template')->middleware('permission:skus.import');
     Route::post('import', 'import')->middleware('permission:skus.import');
     Route::get('/', 'index')->middleware('permission:skus.view');
-    Route::post('/', 'store')->middleware('permission:skus.create');
+    Route::post('/', 'store')->middleware('permission:skus.create|skus.propose');
     Route::get('{sku}', 'show')->middleware('permission:skus.view');
-    Route::put('{sku}', 'update')->middleware('permission:skus.update');
+    Route::put('{sku}', 'update')->middleware('permission:skus.update|skus.propose');
     Route::patch('{sku}/status', 'updateStatus')->middleware('permission:skus.update|skus.deactivate');
     Route::delete('{sku}', 'destroy')->middleware('permission:skus.delete');
 });

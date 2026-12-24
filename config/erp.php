@@ -93,7 +93,7 @@ return [
         // ---- Stock management ----------------------------------------------
         'stock-overview' => ['label' => 'Stock Overview', 'group' => 'Inventory', 'actions' => ['view', 'export']],
         'opening-stock' => ['label' => 'Opening Stock', 'group' => 'Inventory', 'actions' => ['view', 'create', 'update', 'post', 'reverse', 'edit-posted', 'delete']],
-        'skus' => ['label' => 'SKU Master', 'group' => 'Inventory', 'actions' => ['view', 'create', 'update', 'deactivate', 'delete', 'import', 'export']],
+        'skus' => ['label' => 'SKU Master', 'group' => 'Inventory', 'actions' => ['view', 'create', 'update', 'propose', 'approve', 'deactivate', 'delete', 'import', 'export']],
         'vendors' => ['label' => 'Vendor Master', 'group' => 'Inventory', 'actions' => ['view', 'create', 'update', 'deactivate', 'delete', 'import', 'export']],
         'vendor-skus' => ['label' => 'Vendor-SKU Mapping', 'group' => 'Inventory', 'actions' => ['view', 'create', 'update', 'delete', 'import']],
         'inward' => ['label' => 'Inward Material', 'group' => 'Inventory', 'actions' => ['view', 'create', 'update', 'post', 'reverse', 'edit-posted', 'delete', 'export', 'override-vendor-check']],

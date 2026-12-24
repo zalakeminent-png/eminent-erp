@@ -109,7 +109,11 @@ class SkuController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $sku = Sku::create($this->validated($request));
+        $data = $this->validated($request);
+        if (! $request->user()->can('skus.create')) {
+            return SkuChangeRequestController::propose($request->user(), null, $data, $this->activity);
+        }
+        $sku = Sku::create($data);
         $this->activity->log('sku.created', $sku, ['sku' => $sku->sku], "Created SKU {$sku->sku}");
 
         return response()->json(['data' => $this->row($sku->refresh()->load('salesCompany:id,name,prefix')), 'message' => "SKU {$sku->sku} created."], 201);
@@ -119,6 +123,9 @@ class SkuController extends Controller
     {
         $this->ensureCompany($sku);
         $data = $this->validated($request, $sku);
+        if (! $request->user()->can('skus.update')) {
+            return SkuChangeRequestController::propose($request->user(), $sku, $data, $this->activity);
+        }
         $before = $sku->only(array_keys($data));
         $sku->update($data);
         if ($changes = $this->activity->diff($before, $sku->only(array_keys($data)))) {
